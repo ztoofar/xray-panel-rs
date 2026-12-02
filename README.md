@@ -7,7 +7,9 @@ SQLite，前端基于 React 与 Ant Design（3x-ui 前端裁剪）；面板以�
 
 - 仓库：<https://github.com/ztoofar/xray-panel-rs>
 - 发布：<https://github.com/ztoofar/xray-panel-rs/releases>
-- 许可证：MIT
+- 变更日志：[CHANGELOG.md](CHANGELOG.md)
+- 安全策略：[SECURITY.md](SECURITY.md)
+- 许可证：[MIT](LICENSE)
 
 ## 主要功能
 
@@ -15,15 +17,23 @@ SQLite，前端基于 React 与 Ant Design（3x-ui 前端裁剪）；面板以�
   TLS/REALITY、sockopt、fallbacks、嗅探、balancer 等字段，无需手写 JSON。
 - 入站支持 11 种 Xray 原生协议（VLESS、VMess、Trojan、Shadowsocks、HTTP、
   Mixed、WireGuard、Hysteria、Tunnel、TUN、MASQUE），出站支持 13 种。
-- 客户端凭据生成、多入站关联、分组与备注、批量操作、流量/到期限制；在线状态
-  与最后在线时间基于 `GetUsersStats` 与访问日志。
-- 配置生成 → `xray run -test` → 备份 → 原子替换 → 重启，校验失败不覆盖线上配置。
-- gRPC StatsService 流量统计，支持小时/天/周/月重置与客户端独立重置。
-- 出站流量统计、DNS/路由/日志配置、负载均衡实时状态与手动切换。
+- 客户端凭据生成、多入站关联、分组与备注、导入/导出、批量操作、流量/到期限制；
+  支持按 UTC+8 自然月查看客户端月度流量与历史月份；在线状态、在线 IP 与按需
+  归属地查询（纯真库主源 + 可选 IP数据云）。
+- 配置应用全流程串行化：生成 → 随机临时文件 `xray run -test` → 备份 → 原子替换，
+  校验失败绝不覆盖线上配置；纯新增 VLESS/VMess/Trojan 客户端优先通过 Xray
+  `HandlerService`（`AlterInbound`）热添加、不中断连接，禁用/删除/改凭据仍自动
+  重启 Xray 以断开活动连接。
+- gRPC StatsService 流量统计与 `/ws` 实时速率推送（无页面打开时不计算实时速率），
+  支持小时/天/周/月重置与客户端独立重置。
+- 出站流量统计、出站真实连接定时检测与企业微信 Webhook 告警、DNS/路由/日志配置、
+  负载均衡实时状态与手动切换。
 - 出站订阅：拉取分享链接作为只读出站，支持定时刷新与 HTTP/SOCKS5 代理。
-- 面板在线更新、Xray 版本切换、Geofiles 更新与更新代理。
-- REALITY x25519、ML-DSA-65、ML-KEM-768、TLS ECH 生成与证书 SHA-256 计算。
-- 节点地址统一用于分享链接与二维码；SQLite 备份/恢复、日志查看、周期性内存回收。
+- 面板在线更新、Xray 版本切换、Geofiles 更新与更新代理、Geodata（`geosite.dat`/
+  `geoip.dat`）只读浏览与路由规则校验。
+- REALITY x25519、ML-DSA-65、ML-KEM-768、TLS ECH 生成，本地与远端证书 SHA-256 计算。
+- 节点地址统一用于分享链接与二维码；SQLite 备份/恢复、UTC+8 按日日志查看、
+  周期性内存回收与可选内存诊断日志。
 
 ## 环境要求
 
@@ -52,7 +62,7 @@ curl -fsSL https://raw.githubusercontent.com/ztoofar/xray-panel-rs/main/install.
 
 | 变量 | 说明 |
 | --- | --- |
-| `PANEL_VERSION` | 安装指定版本，例如 `0.2.22`；默认最新版本 |
+| `PANEL_VERSION` | 安装指定版本，例如 `0.2.47`；默认最新版本 |
 | `PANEL_REPO` | 发布仓库，默认 `ztoofar/xray-panel-rs` |
 | `PANEL_PROXY` | 下载代理，支持 `http://` 与 `socks5h://`；未设置时回退 `HTTPS_PROXY` / `ALL_PROXY` |
 | `PANEL_FORCE` | 设为 `1` 时即使已是最新版本也重新安装 |
@@ -63,7 +73,7 @@ curl -fsSL https://raw.githubusercontent.com/ztoofar/xray-panel-rs/main/install.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ztoofar/xray-panel-rs/main/install.sh \
-  | sudo PANEL_VERSION=0.2.22 PANEL_PROXY=http://127.0.0.1:7890 bash
+  | sudo PANEL_VERSION=0.2.47 PANEL_PROXY=http://127.0.0.1:7890 bash
 ```
 
 `PANEL_PROXY` 仅作用于安装脚本内部的下载；获取 `install.sh` 本身的 `curl`
@@ -135,10 +145,11 @@ GitHub Releases 下载 tar.gz，使用 GitHub 为资产计算的 SHA-256 digest 
 
 ### 面板设置
 
-- 常规：监听地址/端口、URI 路径、节点地址、会话有效期、分页大小、微信
-  Webhook（默认通知方式，用于登录失败提醒和出站检测告警）、面板在线更新。
-- 高级：出站真实连接检测（单个/多个出站、1–1440 分钟频率、不可用通知、
-  最近结果）。
+- 常规：监听地址/端口、URI 路径、节点地址、会话有效期、分页大小、客户端禁用后
+  重启开关、微信 Webhook（默认通知方式，用于登录失败提醒和出站检测告警）、面板
+  在线更新。
+- 高级：出站真实连接检测（单个/多个出站、1–1440 分钟频率、不可用通知、最近结果）
+  与 IP数据云（可选高精归属地查询 API Key）。
 - 运行环境：Xray 二进制/配置/API/日志路径、更新代理。
 - 安全：管理员凭据。
 
@@ -165,10 +176,11 @@ GitHub Releases 下载 tar.gz，使用 GitHub 为资产计算的 SHA-256 digest 
 
 ## 资源占用
 
-默认 2 个 Tokio 工作线程；SQLite 连接池上限 2、页缓存约 2 MiB，WAL +
-`synchronous=NORMAL`，不使用 ORM；流量统计复用常驻 gRPC 连接。流量轮询默认
-5 秒（2–300 秒可调），每 15 分钟清理过期会话并收缩内存。Release 构建启用
-`opt-level="z"`、LTO 与 strip。
+全局分配器使用 `mimalloc`（及时归还空闲页、避免长期运行 RSS 高水位滞留）；默认
+2 个 Tokio 工作线程；SQLite 连接池上限 2、页缓存约 2 MiB，WAL + `synchronous=NORMAL`，
+不使用 ORM；静态资源采用零拷贝响应；流量统计复用常驻 gRPC 连接，显示与计费解耦
+并在空闲时跳过计费事务。流量轮询默认 5 秒（2–300 秒可调），每 15 分钟清理过期会话
+并收缩内存。Release 构建启用 `opt-level="z"`、LTO 与 strip。
 
 ## 构建
 
@@ -194,8 +206,8 @@ cargo zigbuild --release --target x86_64-unknown-linux-musl
 `.github/workflows/release.yml` 会自动构建并上传 tar.gz：
 
 ```sh
-git tag v0.2.22
-git push origin v0.2.22
+git tag v0.2.47
+git push origin v0.2.47
 ```
 
 标签版本必须与 `Cargo.toml` 一致。每个 Release 仅提供一个资产：
