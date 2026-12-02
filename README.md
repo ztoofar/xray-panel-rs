@@ -213,10 +213,10 @@ git push origin v0.2.22
 - 3x-ui 兼容 API 尚未覆盖 2FA、邮件、订阅服务器、节点、HWID 日志等高级接口；
   未实现的操作返回明确错误，不伪造成功。路由测试、REALITY 扫描、系统历史、
   客户端 IP 日志等入口已移除。
-- 前端不使用 WebSocket，状态通过轮询与操作后刷新获取。
+- 面板通过 `/ws` 推送实时速率快照（页面仍保留 REST 轮询兜底）；无页面打开时不计算实时速率。
 - `limitIp` 通过在线 IP 数近似执行；`limitHwid` 仅保存，不强制。
 - 在线状态依赖 Xray 26+ 的 `statsUserOnline` 策略与 `GetUsersStats` RPC。
-- 客户端变更通过重新生成配置并重启 Xray 生效，会短暂中断连接。
+- 新增 VLESS/VMess/Trojan 客户端优先通过 Xray `HandlerService`（`AlterInbound`）热添加，不中断现有连接；禁用、删除、改凭据或其他配置变更仍通过重新生成配置并重启 Xray 生效（以确保被禁用客户端的活动连接立即断开）。
 - Xray 版本与 Geofiles 更新会停止并重启 Xray；下载按官方 SHA-256 校验，
   失败不替换。
 - `.db` 恢复要求备份与当前 schema 兼容，不兼容的备份会回滚并报错。

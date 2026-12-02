@@ -12,6 +12,7 @@ use crate::{
     db::Db,
     outbound_check::OutboundCheckRun,
     panel_log::{PanelFileLog, PanelLogBuffer},
+    service::AppliedConfig,
     xray::{LogBuffer, OnlineUser, StatsClient, XrayHandle},
 };
 
@@ -53,6 +54,9 @@ pub struct AppState {
     // Normalized panel URL prefix (`/` or `/secret/`). Read per request, so a
     // settings save takes effect without a restart.
     pub base_path: Arc<RwLock<String>>,
+    // Hash of the config the running Xray uses; its mutex serializes every
+    // `service::apply` (DECISIONS D072).
+    pub applied: Arc<Mutex<AppliedConfig>>,
     pub started_at: i64,
 }
 

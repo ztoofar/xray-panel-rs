@@ -40,7 +40,7 @@ pub async fn test(State(state): State<AppState>) -> AppResult<Json<Value>> {
 }
 
 pub async fn restart(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    service::apply(&state)
+    service::restart_xray(&state)
         .await
         .map_err(|err| AppError::Apply(format!("重启失败：{err}")))?;
     let status = state.xray.status().await;

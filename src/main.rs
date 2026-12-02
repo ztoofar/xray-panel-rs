@@ -157,6 +157,7 @@ async fn run(cfg: Config, panel_logs: PanelLogBuffer) -> anyhow::Result<()> {
         outbound_check_notify: Arc::new(Notify::new()),
         mem_log: mem_log.clone(),
         base_path: Arc::new(RwLock::new(base_path)),
+        applied: Arc::new(Mutex::new(service::AppliedConfig::default())),
         started_at: now(),
     };
 

@@ -400,8 +400,16 @@ pub fn temp_config_path(path: &Path, marker: &str) -> std::path::PathBuf {
     path.with_file_name(format!("{file}.{marker}.json"))
 }
 
-/// Validate and atomically replace the config file. A failed test never touches the live file.
-pub async fn write_config(cfg: &Config, config: &serde_json::Value) -> Result<()> {
+/// A temp path no concurrent writer shares: the marker gets a random suffix,
+/// so two applies or tests in flight never read each other's half-written file.
+pub fn unique_temp_config_path(path: &Path, marker: &str) -> std::path::PathBuf {
+    temp_config_path(path, &format!("{marker}-{:016x}", rand::random::<u64>()))
+}
+
+/// Validate and atomically replace the config file with already serialized
+/// bytes (callers hash exactly what they write). A failed test never touches
+/// the live file.
+pub async fn write_config_bytes(cfg: &Config, bytes: &[u8]) -> Result<()> {
     let path = &cfg.xray_config;
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -411,9 +419,8 @@ pub async fn write_config(cfg: &Config, config: &serde_json::Value) -> Result<()
         }
     }
 
-    let temp = temp_config_path(path, "tmp");
-    let bytes = serde_json::to_vec_pretty(config).context("序列化 Xray 配置失败")?;
-    tokio::fs::write(&temp, &bytes)
+    let temp = unique_temp_config_path(path, "tmp");
+    tokio::fs::write(&temp, bytes)
         .await
         .with_context(|| format!("write {}", temp.display()))?;
 
@@ -424,16 +431,19 @@ pub async fn write_config(cfg: &Config, config: &serde_json::Value) -> Result<()
 
     if tokio::fs::try_exists(path).await.unwrap_or(false) {
         let backup = path.with_extension("json.bak");
-        let _ = tokio::fs::copy(path, &backup).await;
+        if let Err(err) = tokio::fs::copy(path, &backup).await {
+            tracing::warn!(error = %err, backup = %backup.display(), "backup xray config failed");
+        }
     }
 
     #[cfg(windows)]
     {
         let _ = tokio::fs::remove_file(path).await;
     }
-    tokio::fs::rename(&temp, path)
-        .await
-        .with_context(|| format!("replace {}", path.display()))?;
+    if let Err(err) = tokio::fs::rename(&temp, path).await {
+        let _ = tokio::fs::remove_file(&temp).await;
+        return Err(err).with_context(|| format!("replace {}", path.display()));
+    }
     Ok(())
 }
 
@@ -448,6 +458,8 @@ pub async fn test_config(cfg: &Config, path: &Path) -> Result<()> {
             .arg("-test")
             .arg("-c")
             .arg(path)
+            // A timed-out test must not leave an orphaned `xray run -test`.
+            .kill_on_drop(true)
             .output(),
     )
     .await
@@ -466,7 +478,7 @@ pub async fn test_config(cfg: &Config, path: &Path) -> Result<()> {
 mod tests {
     use std::path::Path;
 
-    use super::{parse_version_line, temp_config_path};
+    use super::{parse_version_line, temp_config_path, unique_temp_config_path};
 
     #[test]
     fn version_line_keeps_only_the_short_version() {
@@ -487,5 +499,19 @@ mod tests {
             temp.file_name().and_then(|name| name.to_str()),
             Some("config.json.test.json")
         );
+    }
+
+    #[test]
+    fn unique_temp_paths_differ_and_keep_json_extension() {
+        let path = Path::new("/usr/local/etc/xray/config.json");
+        let first = unique_temp_config_path(path, "tmp");
+        let second = unique_temp_config_path(path, "tmp");
+        assert_ne!(first, second);
+        let name = first
+            .file_name()
+            .and_then(|name| name.to_str())
+            .expect("name");
+        assert!(name.starts_with("config.json.tmp-"));
+        assert!(name.ends_with(".json"));
     }
 }

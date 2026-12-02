@@ -1,14 +1,42 @@
 use anyhow::{bail, Context};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::{
     db, outbound_subs,
     state::AppState,
     xray::{
         config::build_config,
-        supervisor::{temp_config_path, test_config, write_config},
+        handler,
+        supervisor::{test_config, unique_temp_config_path, write_config_bytes},
     },
 };
+
+/// What the running Xray was last started (or hot-updated) with. Lives behind
+/// `AppState::applied`, whose mutex also serializes every apply so two
+/// writers can never interleave "read DB → write file → restart" and leave
+/// an older config live (DECISIONS D072).
+#[derive(Debug, Default)]
+pub struct AppliedConfig {
+    /// SHA-256 of the exact bytes in the live config file; `None` when the
+    /// running process is not known to match the file.
+    hash: Option<[u8; 32]>,
+}
+
+/// How an apply reached the desired config.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyOutcome {
+    /// The generated config equals the running one; nothing was touched.
+    Unchanged,
+    /// Only users were added, via HandlerService; no connection was cut.
+    HotAdded(usize),
+    /// The config was written and Xray restarted.
+    Restarted,
+}
+
+fn digest(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
+}
 
 pub async fn load_extra(state: &AppState) -> anyhow::Result<Value> {
     let raw = db::settings::get(&state.db, "xray_extra")
@@ -84,7 +112,7 @@ pub async fn test_current(state: &AppState) -> anyhow::Result<()> {
 }
 
 async fn write_test_config(state: &AppState, config: &Value) -> anyhow::Result<()> {
-    let path = temp_config_path(&state.cfg.xray_config, "test");
+    let path = unique_temp_config_path(&state.cfg.xray_config, "test");
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             tokio::fs::create_dir_all(parent).await.ok();
@@ -107,26 +135,87 @@ pub async fn runtime_config_value(state: &AppState) -> anyhow::Result<Value> {
     build_config(&inbounds, &clients, &extra, state.cfg.xray_api_port(), true)
 }
 
-pub async fn write_current(state: &AppState) -> anyhow::Result<()> {
-    let config = runtime_config_value(state).await?;
-    write_config(&state.cfg, &config).await
+/// Bring Xray in line with the database, restarting only when needed:
+/// identical config → no-op; pure client additions → HandlerService AddUser;
+/// anything else (including any removed/disabled/changed client, whose live
+/// connections must be cut) → write + restart.
+pub async fn apply(state: &AppState) -> anyhow::Result<()> {
+    apply_with(state, false).await.map(|_| ())
 }
 
-pub async fn apply(state: &AppState) -> anyhow::Result<()> {
-    write_current(state).await?;
+/// Always write and restart, for the explicit "restart Xray" actions.
+pub async fn restart_xray(state: &AppState) -> anyhow::Result<()> {
+    apply_with(state, true).await.map(|_| ())
+}
+
+pub async fn apply_with(state: &AppState, force: bool) -> anyhow::Result<ApplyOutcome> {
+    let mut applied = state.applied.lock().await;
+    let config = runtime_config_value(state).await?;
+    let bytes = serde_json::to_vec_pretty(&config).context("序列化 Xray 配置失败")?;
+    let hash = digest(&bytes);
+
+    let running = !force && state.xray.status().await.running;
+    if let (true, Some(old_hash)) = (running, applied.hash) {
+        if old_hash == hash {
+            tracing::debug!("xray config unchanged; skip restart");
+            return Ok(ApplyOutcome::Unchanged);
+        }
+        if let Some(additions) = hot_plan(state, old_hash, &config).await {
+            write_config_bytes(&state.cfg, &bytes).await?;
+            match handler::add_users(&state.cfg.xray_api_url(), &additions).await {
+                Ok(()) => {
+                    applied.hash = Some(hash);
+                    tracing::info!(added = additions.len(), "xray users added without restart");
+                    return Ok(ApplyOutcome::HotAdded(additions.len()));
+                }
+                Err(err) => {
+                    // The file already holds the new config; a restart makes
+                    // the process match it whatever was half-applied.
+                    tracing::warn!(error = %err, "hot add users failed; restarting xray");
+                    return restart_with(state, &mut applied, hash).await;
+                }
+            }
+        }
+    }
+
+    write_config_bytes(&state.cfg, &bytes).await?;
+    restart_with(state, &mut applied, hash).await
+}
+
+async fn restart_with(
+    state: &AppState,
+    applied: &mut AppliedConfig,
+    hash: [u8; 32],
+) -> anyhow::Result<ApplyOutcome> {
+    applied.hash = None;
     state
         .xray
         .restart()
         .await
-        .map_err(|err| anyhow::anyhow!("重启 Xray 失败：{err}"))
+        .map_err(|err| anyhow::anyhow!("重启 Xray 失败：{err}"))?;
+    applied.hash = Some(hash);
+    Ok(ApplyOutcome::Restarted)
+}
+
+/// Users to add when the running config can reach `new` by additions only.
+/// The live file is re-read from disk instead of being kept in memory, and
+/// must still hash to what the running process was started with.
+async fn hot_plan(
+    state: &AppState,
+    old_hash: [u8; 32],
+    new: &Value,
+) -> Option<Vec<handler::UserAddition>> {
+    let old_bytes = tokio::fs::read(&state.cfg.xray_config).await.ok()?;
+    if digest(&old_bytes) != old_hash {
+        return None;
+    }
+    let old: Value = serde_json::from_slice(&old_bytes).ok()?;
+    handler::plan_user_additions(&old, new)
 }
 
 pub async fn apply_on_start(state: &AppState) {
-    match write_current(state).await {
-        Ok(()) => match state.xray.restart().await {
-            Ok(()) => tracing::info!("xray config applied on startup"),
-            Err(err) => tracing::warn!(error = %err, "xray did not start"),
-        },
+    match restart_xray(state).await {
+        Ok(()) => tracing::info!("xray config applied on startup"),
         Err(err) => tracing::warn!(error = %err, "could not apply xray config on startup"),
     }
 }
