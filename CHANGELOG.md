@@ -1,0 +1,72 @@
+# Changelog
+
+本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
+
+## [0.2.47] - 2026-12-02
+
+### Changed
+- 补齐工程规范文件：新增 `.editorconfig`、`rustfmt.toml`、`SECURITY.md`、`CHANGELOG.md`，完善 `.gitattributes` 统一 LF 行尾符。
+- 完善 `Cargo.toml` 标准元数据并将 clippy 配置统一收口至 `[lints.clippy]`。
+- 在 `.github/workflows/ci.yml` 启用 `Swatinem/rust-cache@v2` 加速 CI 构建。
+- 将测速排查脚本由 `deploy/panel_speed_check.py` 移至 `scripts/panel_speed_check.py`，清理已停用的 `.github/release-notes/` 零散文件。
+
+## [0.2.46] - 2026-12-02
+
+### Fixed
+- 修复 `service::apply` 并发竞态与固定临时文件名冲突：全流程串行化，临时配置文件改用随机后缀，配置内容未变化时跳过重启。
+- 修复 `xray run -test` 校验超时后可能残留孤儿进程的问题（启用 `kill_on_drop`）。
+
+### Added
+- 纯新增 VLESS / VMess / Trojan 客户端优先通过 Xray `HandlerService`（`AlterInbound`）热添加，不再中断现有连接；禁用、删除或修改凭据仍重启 Xray 以断开活动连接。
+
+### Changed
+- 拆分超大文件：`src/api/compat.rs` → `src/api/compat/{mod,server,inbounds,clients,xray,tests}.rs`，`src/jobs.rs` → `src/jobs/{mod,billing,display,tests}.rs`。
+- 清理残留备份文件并同步文档。
+
+## [0.2.45] - 2026-11-09
+
+### Added
+- 客户端详情新增按月流量统计（`client_traffic_monthly` 表，UTC+8 自然月），支持历史月份下拉查看，备份/恢复同步包含。
+
+### Changed
+- 降低 2 秒流量/计费热循环开销：缓存轮询与禁用重启设置、roster 10 秒刷新、空闲跳过计费事务、在线心跳节流、出站检测设置缓存（0.2.44）。
+- 将全局内存分配器从 musl mallocng 切换为 `mimalloc`，修复长期运行 RSS 高水位增长（0.2.43）。
+- 静态资源响应改用零拷贝（0.2.42），新增请求级与后台任务 RSS 追踪（0.2.40–0.2.41）与内存快照日志（0.2.39）。
+
+## [0.2.38] - 2026-11-06
+
+### Fixed
+- 修复 systemd 部署下 Geofile 写入 `/usr/local/share/xray` 报只读文件系统的问题。
+
+### Added
+- 补全 Geodata 浏览/校验后端与远端证书哈希查询（0.2.37）。
+
+## [0.2.32] - 2026-11-06
+
+### Changed
+- `/ws` 实时流量帧改为原生绝对速率快照，仅在存在订阅者时计算速度；显示节拍与计费节拍分离（0.2.31），计费落库通过 `BillingSink` 异步串行化（0.2.30），gRPC 接收上限提至 64 MiB 并分族查询（0.2.29）。
+
+## [0.2.26] - 2026-11-05
+
+### Changed
+- 优化实时 WebSocket 流量帧内存占用：无订阅者时不建帧、直接序列化、缓冲 2 帧，并增加 Ping/空闲/发送超时控制。
+
+## [0.2.25] - 2026-11-05
+
+### Added
+- 恢复 3x-ui 兼容的实时流量 WebSocket 推送（`/ws`），按后端真实采集间隔计算速度，保留 REST 轮询兜底。
+
+## [0.2.24] - 2026-11-04
+
+### Fixed
+- 流量统计与重置对齐 3x-ui 模型：重置仅清数据库累计值，保留计数器基准；速率改由后端按真实采样间隔计算。
+
+## [0.2.23] - 2026-11-04
+
+### Changed
+- IP数据云移入「高级」页，与「出站检测」共用标签切换。
+
+## [0.2.22] - 2026-11-04
+
+### Added
+- IP 归属地查询主数据源改为纯真库（zxinc），新增可选「IP数据云」高精归属地查询。

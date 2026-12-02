@@ -2,10 +2,6 @@
 /dist
 /tmp
 /web/dist
-/web/dist-3xui
-/web/dist-custom-v2
-/frontend/node_modules
-/frontend/dist
 /frontend-3xui/node_modules
 
 *.db
@@ -20,8 +16,7 @@ Thumbs.db
 .idea/
 .vscode/
 
-# Local-only (kept on disk, not published): dev notes and the abandoned frontend
-/frontend
+# Local-only (kept on disk, not published): dev notes
 /memory
 /docs
 /PROGRESS.md

@@ -1,10 +1,15 @@
 [package]
 name = "xray-panel-rs"
-version = "0.2.46"
+version = "0.2.47"
 edition = "2021"
 rust-version = "1.85"
 description = "Low-memory Xray-core web panel (single node)"
 license = "MIT"
+readme = "README.md"
+repository = "https://github.com/ztoofar/xray-panel-rs"
+homepage = "https://github.com/ztoofar/xray-panel-rs"
+keywords = ["xray", "proxy", "panel", "axum", "sqlite"]
+categories = ["network-programming", "web-programming::http-server"]
 
 [dependencies]
 anyhow = "1"
@@ -45,6 +50,10 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 [build-dependencies]
 protoc-bin-vendored = "3"
 tonic-build = "0.12"
+
+[lints.clippy]
+# tonic's generated client returns large Status errors; generated code is not ours to reshape.
+result_large_err = "allow"
 
 [profile.release]
 opt-level = "z"

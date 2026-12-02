@@ -69,15 +69,10 @@ jobs:
           body: |
             ## 更新内容
 
-            - 修复并发触发配置应用时的竞态与固定临时文件名冲突：`service::apply`
-              全流程串行化，临时配置文件改用随机后缀，避免旧配置覆盖新配置或并发
-              校验互相踩踏；配置内容未变化时自动跳过重启
-            - 修复 `xray run -test` 校验超时后可能遗留孤儿进程的问题（启用
-              `kill_on_drop`）
-            - 纯新增 VLESS / VMess / Trojan 客户端优先通过 Xray `HandlerService`
-              （`AlterInbound`）热添加，不再中断现有连接；禁用、删除或修改客户端
-              凭据仍会重启 Xray，完整保留“客户端被禁用后重启 Xray 断开活动连接”
-              行为
-            - 重构拆分 `src/api/compat/` 与 `src/jobs/` 目录模块，清理残留备份
-              文件并同步文档描述
+            - 补齐工程规范文件：新增 `.editorconfig`、`rustfmt.toml`、`CHANGELOG.md`、
+              `SECURITY.md`，完善 `.gitattributes` 统一 LF 行尾符
+            - 完善 `Cargo.toml` 元数据并将 clippy 配置收口至 `[lints.clippy]`；
+              CI 启用 `Swatinem/rust-cache@v2` 加速构建
+            - 整理仓库结构：合并清理已停用的 `.github/release-notes/`，将测速
+              排查脚本从 `deploy/` 移至 `scripts/`
 
