@@ -328,14 +328,15 @@ pub(super) async fn apply_billing(
     )
     .await?;
 
-    let disabled_outbounds = update_and_enforce_outbounds(
+    let outbound_outcome = update_and_enforce_outbounds(
         state,
+        now,
         traffic_dirty,
         &sample.outbound_up,
         &sample.outbound_down,
     )
     .await?;
-    if !disabled_outbounds.is_empty() {
+    if !outbound_outcome.disabled.is_empty() || !outbound_outcome.restored.is_empty() {
         need_restart = true;
     }
 
@@ -345,8 +346,15 @@ pub(super) async fn apply_billing(
         }
     }
 
-    if !disabled_outbounds.is_empty() {
-        notify::spawn_outbound_quota_disabled(state.clone(), disabled_outbounds);
+    if !outbound_outcome.restored.is_empty() {
+        notify::spawn_outbound_monthly_restored(
+            state.clone(),
+            outbound_outcome.restored,
+            crate::traffic::month_key(now),
+        );
+    }
+    if !outbound_outcome.disabled.is_empty() {
+        notify::spawn_outbound_quota_disabled(state.clone(), outbound_outcome.disabled);
     }
 
     record_history(state, now).await?;
@@ -432,24 +440,77 @@ pub(super) async fn reset_inbound_traffic(
     Ok(())
 }
 
+#[derive(Default)]
+pub(super) struct OutboundEnforceOutcome {
+    pub disabled: Vec<notify::OutboundQuotaDisable>,
+    pub restored: Vec<String>,
+}
+
 pub(super) async fn update_and_enforce_outbounds(
     state: &AppState,
+    now: i64,
     traffic_dirty: bool,
     up: &HashMap<String, i64>,
     down: &HashMap<String, i64>,
-) -> anyhow::Result<Vec<notify::OutboundQuotaDisable>> {
-    enforce_outbound_traffic(&state.db, traffic_dirty, up, down).await
+) -> anyhow::Result<OutboundEnforceOutcome> {
+    enforce_outbound_traffic(&state.db, now, traffic_dirty, up, down).await
 }
 
 pub(super) async fn enforce_outbound_traffic(
     db: &sqlx::SqlitePool,
+    now: i64,
     traffic_dirty: bool,
     up: &HashMap<String, i64>,
     down: &HashMap<String, i64>,
-) -> anyhow::Result<Vec<notify::OutboundQuotaDisable>> {
+) -> anyhow::Result<OutboundEnforceOutcome> {
     let rows = db::outbounds::list_traffic(db).await?;
     let mut known: HashMap<String, db::models::OutboundTraffic> =
         rows.into_iter().map(|row| (row.tag.clone(), row)).collect();
+    let current_month = crate::traffic::month_key(now);
+    let mut outcome = OutboundEnforceOutcome::default();
+
+    // Perform month-start resets for every outbound before charging new deltas
+    // so `outbound_traffics.up/down` always represents the current calendar
+    // month and bytes crossing midnight on the 1st belong to the new month.
+    let mut reset_tags: Vec<String> = known.keys().cloned().collect();
+    reset_tags.sort();
+    for tag in reset_tags {
+        let Some(row) = known.get_mut(&tag) else {
+            continue;
+        };
+        if row.reset_month.is_empty() {
+            db::outbounds::seed_monthly_if_missing(
+                db,
+                &row.tag,
+                &current_month,
+                row.up,
+                row.down,
+                now,
+            )
+            .await?;
+            db::outbounds::set_reset_month(db, &row.tag, &current_month).await?;
+            row.reset_month = current_month.clone();
+            continue;
+        }
+        if row.reset_month != current_month {
+            let re_enable = row.total > 0 && !row.enabled && row.quota_disabled;
+            db::outbounds::reset_monthly_traffic(db, &row.tag, &current_month, re_enable).await?;
+            tracing::info!(
+                tag = %row.tag,
+                month = %current_month,
+                re_enable,
+                "outbound monthly traffic reset"
+            );
+            row.up = 0;
+            row.down = 0;
+            row.reset_month = current_month.clone();
+            if re_enable {
+                row.enabled = true;
+                row.quota_disabled = false;
+                outcome.restored.push(row.tag.clone());
+            }
+        }
+    }
 
     if traffic_dirty {
         let tags: HashSet<String> = up.keys().chain(down.keys()).cloned().collect();
@@ -465,8 +526,10 @@ pub(super) async fn enforce_outbound_traffic(
                 last_down,
             );
             if delta_up > 0 || delta_down > 0 || next_up != last_up || next_down != last_down {
-                db::outbounds::upsert_traffic(db, &tag, delta_up, delta_down, next_up, next_down)
-                    .await?;
+                db::outbounds::upsert_traffic(
+                    db, &tag, delta_up, delta_down, next_up, next_down, now,
+                )
+                .await?;
                 if let Some(row) = known.get_mut(&tag) {
                     row.up += delta_up;
                     row.down += delta_down;
@@ -477,22 +540,21 @@ pub(super) async fn enforce_outbound_traffic(
         }
     }
 
-    let mut disabled = Vec::new();
     let mut tags: Vec<String> = known.keys().cloned().collect();
     tags.sort();
     for tag in tags {
         let row = &known[&tag];
         let over_quota = row.total > 0 && (row.up >= row.total || row.down >= row.total);
         if row.enabled && over_quota {
-            db::outbounds::set_enable(db, &row.tag, false).await?;
+            db::outbounds::set_enable(db, &row.tag, false, true).await?;
             tracing::info!(
                 tag = %row.tag,
                 up = row.up,
                 down = row.down,
                 total = row.total,
-                "outbound disabled after reaching traffic limit"
+                "outbound disabled after reaching monthly traffic limit"
             );
-            disabled.push(notify::OutboundQuotaDisable {
+            outcome.disabled.push(notify::OutboundQuotaDisable {
                 tag: row.tag.clone(),
                 up: row.up,
                 down: row.down,
@@ -500,7 +562,7 @@ pub(super) async fn enforce_outbound_traffic(
             });
         }
     }
-    Ok(disabled)
+    Ok(outcome)
 }
 
 // The UI/API write expiry as Unix milliseconds; older rows (native API) may

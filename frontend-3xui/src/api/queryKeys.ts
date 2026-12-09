@@ -39,6 +39,8 @@ export const keys = {
     root: () => ['xray'] as const,
     config: () => ['xray', 'config'] as const,
     outboundsTraffic: () => ['xray', 'outboundsTraffic'] as const,
+    outboundsTrafficByMonth: (month: string) => ['xray', 'outboundsTraffic', month] as const,
+    outboundTrafficMonths: () => ['xray', 'outboundTrafficMonths'] as const,
     geodata: {
       root: () => ['xray', 'geodata'] as const,
       files: () => ['xray', 'geodata', 'files'] as const,

@@ -68,6 +68,10 @@ export default function XrayPage() {
     subscriptionOutbounds,
     subscriptionOutboundTags,
     outboundsTraffic,
+    currentTrafficMonth,
+    selectedTrafficMonth,
+    availableTrafficMonths,
+    setSelectedTrafficMonth,
     outboundTestStates,
     subscriptionTestStates,
     testingAll,
@@ -206,6 +210,10 @@ export default function XrayPage() {
             templateSettings={templateSettings}
             setTemplateSettings={setTemplateSettings}
             outboundsTraffic={outboundsTraffic}
+            currentTrafficMonth={currentTrafficMonth}
+            selectedTrafficMonth={selectedTrafficMonth}
+            availableTrafficMonths={availableTrafficMonths}
+            onChangeTrafficMonth={setSelectedTrafficMonth}
             outboundTestStates={outboundTestStates}
             subscriptionTestStates={subscriptionTestStates}
             testingAll={testingAll}

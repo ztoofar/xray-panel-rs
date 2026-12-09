@@ -13,6 +13,7 @@ import {
   EyeInvisibleOutlined,
   EyeOutlined,
   DashboardOutlined,
+  HistoryOutlined,
 } from '@ant-design/icons';
 
 import { SizeFormatter } from '@/utils';
@@ -43,12 +44,14 @@ interface OutboundCardListProps {
   rows: OutboundRow[];
   testMode: OutboundTestMode;
   outboundsTraffic: OutboundTrafficRow[];
+  isHistoricalMonth?: boolean;
   outboundTestStates: Record<number, OutboundTestState>;
   setFirst: (idx: number) => void;
   openEdit: (idx: number) => void;
   onResetTraffic: (tag: string) => void;
   onToggleEnable: (tag: string, enabled: boolean) => void;
   onOpenLimitModal: (tag: string, currentTotal: number) => void;
+  onOpenHistoryModal: (tag: string) => void;
   confirmDelete: (idx: number) => void;
   onTest: (index: number, mode: string) => void;
 }
@@ -57,12 +60,14 @@ export default function OutboundCardList({
   rows,
   testMode,
   outboundsTraffic,
+  isHistoricalMonth = false,
   outboundTestStates,
   setFirst,
   openEdit,
   onResetTraffic,
   onToggleEnable,
   onOpenLimitModal,
+  onOpenHistoryModal,
   confirmDelete,
   onTest,
 }: OutboundCardListProps) {
@@ -147,7 +152,7 @@ export default function OutboundCardList({
     <>
       {rows.map((record, index) => {
         const tr = trafficFor(outboundsTraffic, record);
-        const over = isOutboundOverQuota(tr);
+        const over = !isHistoricalMonth && isOutboundOverQuota(tr);
         return (
           <div
             key={record.key}
@@ -216,6 +221,16 @@ export default function OutboundCardList({
                           </>
                         ),
                         onClick: () => onOpenLimitModal(record.tag || '', tr.total),
+                      },
+                      {
+                        key: 'history',
+                        label: (
+                          <>
+                            <HistoryOutlined aria-hidden />{' '}
+                            {t('pages.xray.outbound.trafficHistory')}
+                          </>
+                        ),
+                        onClick: () => onOpenHistoryModal(record.tag || ''),
                       },
                       {
                         key: 'reset',

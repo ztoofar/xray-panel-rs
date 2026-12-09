@@ -100,6 +100,8 @@ pub struct OutboundTraffic {
     pub last_down: i64,
     pub total: i64,
     pub enabled: bool,
+    pub reset_month: String,
+    pub quota_disabled: bool,
     pub updated_at: i64,
 }
 

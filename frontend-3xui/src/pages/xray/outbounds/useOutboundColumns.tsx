@@ -14,6 +14,7 @@ import {
   EyeInvisibleOutlined,
   EyeOutlined,
   DashboardOutlined,
+  HistoryOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
@@ -47,6 +48,7 @@ interface OutboundColumnsParams {
   testMode: OutboundTestMode;
   rows: OutboundRow[];
   outboundsTraffic: OutboundTrafficRow[];
+  isHistoricalMonth?: boolean;
   outboundTestStates: Record<number, OutboundTestState>;
   openEdit: (idx: number) => void;
   setFirst: (idx: number) => void;
@@ -56,6 +58,7 @@ interface OutboundColumnsParams {
   onResetTraffic: (tag: string) => void;
   onToggleEnable: (tag: string, enabled: boolean) => void;
   onOpenLimitModal: (tag: string, currentTotal: number) => void;
+  onOpenHistoryModal: (tag: string) => void;
   onTest: (index: number, mode: string) => void;
 }
 
@@ -63,6 +66,7 @@ export function useOutboundColumns({
   testMode,
   rows,
   outboundsTraffic,
+  isHistoricalMonth = false,
   outboundTestStates,
   openEdit,
   setFirst,
@@ -72,6 +76,7 @@ export function useOutboundColumns({
   onResetTraffic,
   onToggleEnable,
   onOpenLimitModal,
+  onOpenHistoryModal,
   onTest,
 }: OutboundColumnsParams): ColumnsType<OutboundRow> {
   const { t, i18n } = useTranslation();
@@ -145,6 +150,16 @@ export function useOutboundColumns({
                         const tr = trafficFor(outboundsTraffic, row);
                         onOpenLimitModal(row.tag || '', tr.total);
                       },
+                    },
+                    {
+                      key: 'history',
+                      label: (
+                        <>
+                          <HistoryOutlined aria-hidden />{' '}
+                          {t('pages.xray.outbound.trafficHistory')}
+                        </>
+                      ),
+                      onClick: () => onOpenHistoryModal(rows[index].tag || ''),
                     },
                     {
                       key: 'reset',
@@ -342,7 +357,7 @@ export function useOutboundColumns({
         width: 210,
         render: (_v, record) => {
           const tr = trafficFor(outboundsTraffic, record);
-          const over = isOutboundOverQuota(tr);
+          const over = !isHistoricalMonth && isOutboundOverQuota(tr);
           return (
             <div className="traffic-stack">
               <div>
@@ -400,6 +415,15 @@ export function useOutboundColumns({
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, i18n.language, testMode, rows, outboundTestStates, outboundsTraffic, showEgressIp],
+    [
+      t,
+      i18n.language,
+      testMode,
+      rows,
+      outboundTestStates,
+      outboundsTraffic,
+      isHistoricalMonth,
+      showEgressIp,
+    ],
   );
 }

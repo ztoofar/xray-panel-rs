@@ -1,26 +1,127 @@
+use std::collections::{BTreeSet, HashMap};
+
 use axum::{
-    extract::{Request, State},
+    extract::{Query, Request, State},
     Json,
 };
+use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
 use super::{fail, ok, read_params};
 use crate::{db, error::AppResult, service, state::AppState};
-pub async fn xray_outbounds_traffic(State(state): State<AppState>) -> AppResult<Json<Value>> {
+
+#[derive(Debug, Deserialize, Default)]
+pub struct OutboundTrafficQuery {
+    pub month: Option<String>,
+}
+
+pub async fn xray_outbounds_traffic(
+    State(state): State<AppState>,
+    Query(query): Query<OutboundTrafficQuery>,
+) -> AppResult<Json<Value>> {
+    let current_month = crate::traffic::month_key(db::models::now());
+    let requested = query
+        .month
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
     let rows = db::outbounds::list_traffic(&state.db).await?;
+
+    if let Some(month) = requested.filter(|m| *m != current_month) {
+        let monthly = db::outbounds::list_traffic_for_month(&state.db, month).await?;
+        let by_tag: HashMap<String, db::models::OutboundTraffic> =
+            rows.into_iter().map(|row| (row.tag.clone(), row)).collect();
+        let tags: BTreeSet<String> = by_tag.keys().chain(monthly.keys()).cloned().collect();
+        let items = tags
+            .into_iter()
+            .map(|tag| {
+                let (up, down) = monthly.get(&tag).copied().unwrap_or((0, 0));
+                let meta = by_tag.get(&tag);
+                json!({
+                    "tag": tag,
+                    "up": up,
+                    "down": down,
+                    "total": meta.map(|m| m.total).unwrap_or(0),
+                    "enabled": meta.map(|m| m.enabled).unwrap_or(true),
+                })
+            })
+            .collect();
+        return Ok(ok(Value::Array(items)));
+    }
+
     Ok(ok(Value::Array(
         rows.into_iter()
             .map(|row| {
+                let rolled = !row.reset_month.is_empty() && row.reset_month != current_month;
                 json!({
                     "tag": row.tag,
-                    "up": row.up,
-                    "down": row.down,
+                    "up": if rolled { 0 } else { row.up },
+                    "down": if rolled { 0 } else { row.down },
                     "total": row.total,
                     "enabled": row.enabled,
                 })
             })
             .collect(),
     )))
+}
+
+pub async fn xray_outbound_traffic_months(State(state): State<AppState>) -> AppResult<Json<Value>> {
+    let current_month = crate::traffic::month_key(db::models::now());
+    let mut months = db::outbounds::list_months(&state.db).await?;
+    if !months.iter().any(|month| month == &current_month) {
+        months.insert(0, current_month.clone());
+    }
+    Ok(ok(json!({
+        "currentMonth": current_month,
+        "months": months,
+    })))
+}
+
+pub async fn xray_outbound_traffic_monthly(
+    State(state): State<AppState>,
+    req: Request,
+) -> AppResult<Json<Value>> {
+    let params = read_params(req).await?;
+    let tag = params.get("tag").map(|v| v.trim()).unwrap_or("");
+    if tag.is_empty() {
+        return Ok(fail("缺少出站标签"));
+    }
+    let current_month = crate::traffic::month_key(db::models::now());
+    let current_row = db::outbounds::get(&state.db, tag).await?;
+    let (cur_up, cur_down) = match current_row {
+        Some(row) if row.reset_month.is_empty() || row.reset_month == current_month => {
+            (row.up, row.down)
+        }
+        _ => (0, 0),
+    };
+    let mut months = db::outbounds::monthly_for_tag(&state.db, tag).await?;
+    if let Some(entry) = months.iter_mut().find(|entry| entry.month == current_month) {
+        entry.up = entry.up.max(cur_up);
+        entry.down = entry.down.max(cur_down);
+    } else {
+        months.insert(
+            0,
+            db::outbounds::OutboundMonthlyTraffic {
+                month: current_month.clone(),
+                up: cur_up,
+                down: cur_down,
+            },
+        );
+    }
+    let items: Vec<Value> = months
+        .into_iter()
+        .map(|entry| {
+            json!({
+                "month": entry.month,
+                "up": entry.up,
+                "down": entry.down,
+            })
+        })
+        .collect();
+    Ok(ok(json!({
+        "currentMonth": current_month,
+        "months": items,
+    })))
 }
 
 pub async fn xray_default_config() -> Json<Value> {
@@ -264,8 +365,9 @@ pub async fn xray_set_outbound_limit(
         None => None,
     };
 
+    let current_month = crate::traffic::month_key(db::models::now());
     if let Some(total) = total_param {
-        db::outbounds::set_total(&state.db, tag, total).await?;
+        db::outbounds::set_total(&state.db, tag, total, &current_month).await?;
     }
 
     let mut need_apply = false;
@@ -276,17 +378,17 @@ pub async fn xray_set_outbound_limit(
             if let Some(row) = db::outbounds::get(&state.db, tag).await? {
                 if row.total > 0 && (row.up >= row.total || row.down >= row.total) {
                     return Ok(fail(
-                        "该出站已达到流量上限，请先重置流量或调大总流量后再启用",
+                        "该出站已达到本月流量上限，请先重置流量或调大月度总流量后再启用",
                     ));
                 }
             }
         }
-        db::outbounds::set_enable(&state.db, tag, enabled).await?;
+        db::outbounds::set_enable(&state.db, tag, enabled, false).await?;
         need_apply = true;
     } else if total_param.is_some() {
         if let Some(row) = db::outbounds::get(&state.db, tag).await? {
             if row.enabled && row.total > 0 && (row.up >= row.total || row.down >= row.total) {
-                db::outbounds::set_enable(&state.db, tag, false).await?;
+                db::outbounds::set_enable(&state.db, tag, false, true).await?;
                 need_apply = true;
                 auto_disabled = Some(crate::notify::OutboundQuotaDisable {
                     tag: row.tag,

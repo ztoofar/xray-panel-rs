@@ -2223,10 +2223,12 @@
         "city": "City",
         "allCities": "All Cities",
         "moveToTop": "Move to top",
-        "totalTraffic": "Total Traffic (GB)",
-        "totalTrafficHint": "0 means unlimited; disables the outbound and sends a notification when uplink or downlink reaches this limit",
-        "setTotalTraffic": "Set Traffic Limit",
-        "trafficLimitShort": "Limit {limit}"
+        "totalTraffic": "Monthly Traffic Limit (GB)",
+        "totalTrafficHint": "0 means unlimited; disables the outbound and sends a notification when uplink or downlink reaches this monthly limit, and automatically resets on the 1st of each month (UTC+8)",
+        "setTotalTraffic": "Set Monthly Limit",
+        "trafficLimitShort": "Monthly {limit}",
+        "trafficHistory": "Traffic History",
+        "trafficMonth": "Month"
       },
       "outboundSub": {
         "manage": "Subscriptions",

@@ -2102,10 +2102,12 @@
         "city": "城市",
         "allCities": "所有城市",
         "moveToTop": "移到顶部",
-        "totalTraffic": "总流量 (GB)",
-        "totalTrafficHint": "0 表示无限制；上行或下行任意方向达到此限额后将自动停用该出站并发送通知",
-        "setTotalTraffic": "设置总流量",
-        "trafficLimitShort": "限额 {limit}"
+        "totalTraffic": "月度总流量 (GB)",
+        "totalTrafficHint": "0 表示无限制；本月上行或下行任意方向达到此限额后将自动停用并发送通知，每月 1 日 00:00 (UTC+8) 自动重置流量并恢复因超限停用的节点",
+        "setTotalTraffic": "设置月度总流量",
+        "trafficLimitShort": "月限额 {limit}",
+        "trafficHistory": "历史流量",
+        "trafficMonth": "月份"
       },
       "outboundSub": {
         "manage": "订阅",

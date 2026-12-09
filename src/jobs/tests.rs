@@ -681,13 +681,16 @@ async fn outbound_quota_disables_when_either_uplink_or_downlink_reaches_total() 
         .unwrap();
     sqlx::migrate!("./migrations").run(&pool).await.unwrap();
 
-    db::outbounds::set_total(&pool, "up-hit", 1_000)
+    // 2026-12-15 12:00:00 +08:00
+    let dec_ts = 1_797_307_200;
+    let dec_month = crate::traffic::month_key(dec_ts);
+    db::outbounds::set_total(&pool, "up-hit", 1_000, &dec_month)
         .await
         .unwrap();
-    db::outbounds::set_total(&pool, "down-hit", 1_000)
+    db::outbounds::set_total(&pool, "down-hit", 1_000, &dec_month)
         .await
         .unwrap();
-    db::outbounds::set_total(&pool, "under-each", 1_000)
+    db::outbounds::set_total(&pool, "under-each", 1_000, &dec_month)
         .await
         .unwrap();
 
@@ -702,38 +705,141 @@ async fn outbound_quota_disables_when_either_uplink_or_downlink_reaches_total() 
         ("under-each".to_string(), 600),
     ]);
 
-    let disabled = billing::enforce_outbound_traffic(&pool, true, &up, &down)
+    let outcome = billing::enforce_outbound_traffic(&pool, dec_ts, true, &up, &down)
         .await
         .unwrap();
-    let tags: Vec<&str> = disabled.iter().map(|item| item.tag.as_str()).collect();
+    let tags: Vec<&str> = outcome
+        .disabled
+        .iter()
+        .map(|item| item.tag.as_str())
+        .collect();
     assert_eq!(tags, vec!["down-hit", "up-hit"]);
+    assert!(outcome.restored.is_empty());
 
     // Sum is 1200 >= 1000, but neither uplink nor downlink reached 1000.
-    assert!(
-        db::outbounds::get(&pool, "under-each")
-            .await
-            .unwrap()
-            .unwrap()
-            .enabled
-    );
-    assert!(
-        !db::outbounds::get(&pool, "up-hit")
-            .await
-            .unwrap()
-            .unwrap()
-            .enabled
-    );
-    assert!(
-        !db::outbounds::get(&pool, "down-hit")
-            .await
-            .unwrap()
-            .unwrap()
-            .enabled
-    );
+    let under = db::outbounds::get(&pool, "under-each")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(under.enabled && !under.quota_disabled);
+    let up_hit = db::outbounds::get(&pool, "up-hit").await.unwrap().unwrap();
+    assert!(!up_hit.enabled && up_hit.quota_disabled);
+    let down_hit = db::outbounds::get(&pool, "down-hit")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!down_hit.enabled && down_hit.quota_disabled);
 
-    // Subsequent ticks must not notify again for already-disabled outbounds.
-    let second = billing::enforce_outbound_traffic(&pool, false, &HashMap::new(), &HashMap::new())
+    // Subsequent ticks in the same month must not notify again for already-disabled outbounds.
+    let second = billing::enforce_outbound_traffic(
+        &pool,
+        dec_ts + 60,
+        false,
+        &HashMap::new(),
+        &HashMap::new(),
+    )
+    .await
+    .unwrap();
+    assert!(second.disabled.is_empty());
+    assert!(second.restored.is_empty());
+}
+
+#[tokio::test]
+async fn outbound_monthly_reset_clears_traffic_and_restores_only_quota_disabled() {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
         .await
         .unwrap();
-    assert!(second.is_empty());
+    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+    // 2026-12-31 23:59:59 +08:00 and 2027-01-01 00:00:00 +08:00.
+    let dec_end = 1_798_732_799;
+    let jan_start = 1_798_732_800;
+    let dec_month = crate::traffic::month_key(dec_end);
+    assert_eq!(dec_month, "2026-12");
+    assert_eq!(crate::traffic::month_key(jan_start), "2027-01");
+
+    db::outbounds::set_total(&pool, "auto-off", 1_000, &dec_month)
+        .await
+        .unwrap();
+    db::outbounds::set_total(&pool, "manual-off", 1_000, &dec_month)
+        .await
+        .unwrap();
+    db::outbounds::set_enable(&pool, "manual-off", false, false)
+        .await
+        .unwrap();
+    db::outbounds::upsert_traffic(&pool, "unlimited", 5_000, 6_000, 5_000, 6_000, dec_end)
+        .await
+        .unwrap();
+
+    // Exceed auto-off in December; manual-off stays manually disabled.
+    let dec_up = HashMap::from([
+        ("auto-off".to_string(), 1_200),
+        ("manual-off".to_string(), 500),
+    ]);
+    let dec_down = HashMap::from([("auto-off".to_string(), 100)]);
+    let dec_outcome = billing::enforce_outbound_traffic(&pool, dec_end, true, &dec_up, &dec_down)
+        .await
+        .unwrap();
+    assert_eq!(dec_outcome.disabled.len(), 1);
+    assert_eq!(dec_outcome.disabled[0].tag, "auto-off");
+
+    // Roll into January with 50 new bytes on auto-off (counter 1200 -> 1250).
+    let jan_up = HashMap::from([("auto-off".to_string(), 1_250)]);
+    let jan_down = HashMap::from([("auto-off".to_string(), 100)]);
+    let jan_outcome = billing::enforce_outbound_traffic(&pool, jan_start, true, &jan_up, &jan_down)
+        .await
+        .unwrap();
+
+    assert_eq!(jan_outcome.restored, vec!["auto-off"]);
+    assert!(jan_outcome.disabled.is_empty());
+
+    let auto_off = db::outbounds::get(&pool, "auto-off")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(auto_off.enabled);
+    assert!(!auto_off.quota_disabled);
+    assert_eq!(auto_off.reset_month, "2027-01");
+    assert_eq!(auto_off.up, 50);
+    assert_eq!(auto_off.down, 0);
+
+    // Manually disabled outbound resets traffic but stays disabled.
+    let manual_off = db::outbounds::get(&pool, "manual-off")
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!manual_off.enabled);
+    assert!(!manual_off.quota_disabled);
+    assert_eq!(manual_off.up, 0);
+    assert_eq!(manual_off.reset_month, "2027-01");
+
+    // Unlimited outbound resets current-month counters on rollover too, while
+    // December traffic remains intact in outbound_traffic_monthly.
+    let unlimited = db::outbounds::get(&pool, "unlimited")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(unlimited.up, 0);
+    assert_eq!(unlimited.down, 0);
+    assert_eq!(unlimited.reset_month, "2027-01");
+
+    let months = db::outbounds::list_months(&pool).await.unwrap();
+    assert_eq!(months, vec!["2027-01", "2026-12"]);
+
+    let dec_map = db::outbounds::list_traffic_for_month(&pool, "2026-12")
+        .await
+        .unwrap();
+    assert_eq!(dec_map.get("auto-off"), Some(&(1_200, 100)));
+    assert_eq!(dec_map.get("unlimited"), Some(&(5_000, 6_000)));
+
+    let auto_history = db::outbounds::monthly_for_tag(&pool, "auto-off")
+        .await
+        .unwrap();
+    assert_eq!(auto_history.len(), 2);
+    assert_eq!(auto_history[0].month, "2027-01");
+    assert_eq!((auto_history[0].up, auto_history[0].down), (50, 0));
+    assert_eq!(auto_history[1].month, "2026-12");
+    assert_eq!((auto_history[1].up, auto_history[1].down), (1_200, 100));
 }

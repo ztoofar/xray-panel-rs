@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Space, Switch, Table, Tag, Tooltip } from 'antd';
-import { DashboardOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
+import { DashboardOutlined, HistoryOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 import { SizeFormatter } from '@/utils';
@@ -29,11 +29,13 @@ import {
 interface SubscriptionOutboundsProps {
   subscriptionOutbounds: unknown[];
   outboundsTraffic: OutboundTrafficRow[];
+  isHistoricalMonth?: boolean;
   subscriptionTestStates: Record<string, OutboundTestState>;
   testMode: OutboundTestMode;
   isMobile: boolean;
   onToggleEnable: (tag: string, enabled: boolean) => void;
   onOpenLimitModal: (tag: string, currentTotal: number) => void;
+  onOpenHistoryModal: (tag: string) => void;
   onTestSubscription: (outbound: Record<string, unknown>, mode: string) => void;
 }
 
@@ -43,11 +45,13 @@ interface SubscriptionOutboundsProps {
 export default function SubscriptionOutbounds({
   subscriptionOutbounds,
   outboundsTraffic,
+  isHistoricalMonth = false,
   subscriptionTestStates,
   testMode,
   isMobile,
   onToggleEnable,
   onOpenLimitModal,
+  onOpenHistoryModal,
   onTestSubscription,
 }: SubscriptionOutboundsProps) {
   const { t } = useTranslation();
@@ -104,7 +108,7 @@ export default function SubscriptionOutbounds({
 
   const trafficCell = (record: OutboundRow) => {
     const tr = trafficFor(outboundsTraffic, record);
-    const over = isOutboundOverQuota(tr);
+    const over = !isHistoricalMonth && isOutboundOverQuota(tr);
     return (
       <div className="traffic-stack">
         <div>
@@ -138,6 +142,19 @@ export default function SubscriptionOutbounds({
       </Tooltip>
     );
   };
+
+  const historyButton = (record: OutboundRow) => (
+    <Tooltip title={t('pages.xray.outbound.trafficHistory')}>
+      <Button
+        aria-label={t('pages.xray.outbound.trafficHistory')}
+        shape="circle"
+        size="small"
+        disabled={!record.tag}
+        icon={<HistoryOutlined aria-hidden />}
+        onClick={() => onOpenHistoryModal(record.tag || '')}
+      />
+    </Tooltip>
+  );
 
   const latencyCell = (record: OutboundRow) => {
     const key = record.tag || '';
@@ -203,6 +220,7 @@ export default function SubscriptionOutbounds({
                     onChange={(checked) => onToggleEnable(record.tag || '', checked)}
                   />
                   {limitButton(record)}
+                  {historyButton(record)}
                   {testButton(record)}
                 </Space>
               </div>
@@ -274,10 +292,11 @@ export default function SubscriptionOutbounds({
       title: t('check'),
       key: 'test',
       align: 'center',
-      width: 110,
+      width: 140,
       render: (_v, record) => (
         <Space size="small">
           {limitButton(record)}
+          {historyButton(record)}
           {testButton(record)}
         </Space>
       ),

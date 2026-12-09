@@ -94,8 +94,9 @@ fn format_outbound_quota_disabled(
     items: &[OutboundQuotaDisable],
     at: chrono::DateTime<chrono::FixedOffset>,
 ) -> String {
-    let mut content =
-        String::from("【Lumen 出站流量超限停用】\n以下出站节点因流量达到上限已自动停用：");
+    let mut content = String::from(
+        "【Lumen 出站月度流量超限停用】\n以下出站节点因本月流量达到上限已自动停用（下月初将自动重置并恢复）：",
+    );
     for item in items {
         let reason = match (item.up >= item.total, item.down >= item.total) {
             (true, true) => "上行与下行",
@@ -104,13 +105,43 @@ fn format_outbound_quota_disabled(
             (false, false) => "流量",
         };
         content.push_str(&format!(
-            "\n- {}（触发：{}，上行：{}，下行：{}，限额：{}）",
+            "\n- {}（触发：{}，上行：{}，下行：{}，月限额：{}）",
             clean_field(&item.tag),
             reason,
             format_bytes(item.up),
             format_bytes(item.down),
             format_bytes(item.total),
         ));
+    }
+    content.push_str(&format!(
+        "\n时间：{}",
+        at.format("%Y-%m-%d %H:%M:%S +08:00")
+    ));
+    content
+}
+
+pub(crate) fn spawn_outbound_monthly_restored(state: AppState, tags: Vec<String>, month: String) {
+    if tags.is_empty() {
+        return;
+    }
+    tokio::spawn(async move {
+        let content = format_outbound_monthly_restored(&tags, &month, china_now());
+        if let Err(err) = send_text(&state, content).await {
+            tracing::warn!(error = %err, "outbound monthly reset notification failed");
+        }
+    });
+}
+
+fn format_outbound_monthly_restored(
+    tags: &[String],
+    month: &str,
+    at: chrono::DateTime<chrono::FixedOffset>,
+) -> String {
+    let mut content = format!(
+        "【Lumen 出站月初流量重置】\n已进入 {month}，以下出站节点月度流量已重置并自动恢复启用："
+    );
+    for tag in tags {
+        content.push_str(&format!("\n- {}", clean_field(tag)));
     }
     content.push_str(&format!(
         "\n时间：{}",
@@ -248,8 +279,14 @@ mod tests {
             ],
             at,
         );
-        assert!(text.contains("hk-up（触发：上行，上行：1.00 GB，下行：512.00 MB，限额：1.00 GB）"));
-        assert!(text.contains("hk-down（触发：下行，上行：100 B，下行：2.00 GB，限额：1.00 GB）"));
+        assert!(
+            text.contains("hk-up（触发：上行，上行：1.00 GB，下行：512.00 MB，月限额：1.00 GB）")
+        );
+        assert!(text.contains("hk-down（触发：下行，上行：100 B，下行：2.00 GB，月限额：1.00 GB）"));
         assert!(text.contains("2026-12-09 19:30:00 +08:00"));
+
+        let restored = format_outbound_monthly_restored(&["hk-up".into()], "2027-01", at);
+        assert!(restored.contains("2027-01"));
+        assert!(restored.contains("- hk-up"));
     }
 }

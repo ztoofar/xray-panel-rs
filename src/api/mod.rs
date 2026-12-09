@@ -386,6 +386,14 @@ pub fn router(state: AppState) -> Router {
             get(compat::xray_outbounds_traffic),
         )
         .route(
+            "/panel/api/xray/outboundTrafficMonths",
+            get(compat::xray_outbound_traffic_months),
+        )
+        .route(
+            "/panel/api/xray/outboundTrafficMonthly",
+            post(compat::xray_outbound_traffic_monthly),
+        )
+        .route(
             "/panel/api/xray/getDefaultJsonConfig",
             get(compat::xray_default_config).post(compat::xray_default_config),
         )

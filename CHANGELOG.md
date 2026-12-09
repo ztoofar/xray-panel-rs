@@ -2,6 +2,12 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.49] - 2026-12-09
+
+### Added
+- 出站节点总流量限额升级为月度限制（UTC+8 自然月）：每月 1 日 00:00 自动重置当月流量，因上月超限停用的节点自动恢复启用并发送企业微信 Webhook 通知，管理员手动停用的节点保持停用状态。
+- 新增 `outbound_traffic_monthly` 月度历史流量表与查询接口（`getOutboundsTraffic?month=YYYY-MM`、`outboundTrafficMonths`、`outboundTrafficMonthly`），所有出站节点默认显示当月流量，支持页面顶部按月切换以及单节点历史月份明细弹窗查看。
+
 ## [0.2.48] - 2026-12-09
 
 ### Added
