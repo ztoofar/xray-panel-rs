@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dropdown, Space, Switch, Tag, Tooltip } from 'antd';
 import {
@@ -10,13 +9,10 @@ import {
   ThunderboltOutlined,
   LoadingOutlined,
   ExportOutlined,
-  EyeInvisibleOutlined,
-  EyeOutlined,
   HistoryOutlined,
 } from '@ant-design/icons';
 
 import { SizeFormatter } from '@/utils';
-import { activateOnKey } from '@/utils/a11y';
 import { OutboundProtocols as Protocols } from '@/schemas/primitives';
 import type {
   OutboundTestMode,
@@ -25,11 +21,8 @@ import type {
 } from '@/hooks/useXraySetting';
 
 import type { OutboundRow } from './outbounds-tab-types';
-import CountryPill from './CountryPill';
 import TestResultPopover from './TestResultPopover';
 import {
-  countryFlag,
-  countryName,
   isOutboundOverQuota,
   isTesting,
   isUntestable,
@@ -68,74 +61,7 @@ export default function OutboundCardList({
   confirmDelete,
   onTest,
 }: OutboundCardListProps) {
-  const { t, i18n } = useTranslation();
-  const [showEgressIp, setShowEgressIp] = useState<Record<string, boolean>>({});
-
-  const setCardEgressVisible = (key: string, visible: boolean) => {
-    setShowEgressIp((prev) => ({ ...prev, [key]: visible }));
-  };
-
-  const renderEgress = (testKey: number, rowKey: string) => {
-    const result = testResult(outboundTestStates, testKey);
-    const egress = result?.egress;
-    const isEgressVisible = !!showEgressIp[rowKey];
-    const flag = countryFlag(egress?.country);
-    const name = countryName(egress?.country, i18n.language);
-    const addresses = [
-      egress?.ipv4 ? { label: 'v4', value: egress.ipv4 } : null,
-      egress?.ipv6 ? { label: 'v6', value: egress.ipv6 } : null,
-    ].filter((item): item is { label: string; value: string } => Boolean(item));
-
-    if (!egress || (addresses.length === 0 && !egress.country)) {
-      return null;
-    }
-
-    return (
-      <div className="card-egress">
-        <div className="card-egress-row">
-          <span>{t('pages.xray.outbound.egress')}:</span>
-          <Tooltip title={t('pages.index.toggleIpVisibility')}>
-            {isEgressVisible ? (
-              <EyeOutlined
-                className="ip-toggle-icon"
-                role="button"
-                tabIndex={0}
-                aria-label={t('pages.index.toggleIpVisibility')}
-                onClick={() => setCardEgressVisible(rowKey, false)}
-                onKeyDown={activateOnKey(() => setCardEgressVisible(rowKey, false))}
-              />
-            ) : (
-              <EyeInvisibleOutlined
-                className="ip-toggle-icon"
-                role="button"
-                tabIndex={0}
-                aria-label={t('pages.index.toggleIpVisibility')}
-                onClick={() => setCardEgressVisible(rowKey, true)}
-                onKeyDown={activateOnKey(() => setCardEgressVisible(rowKey, true))}
-              />
-            )}
-          </Tooltip>
-          {egress.country && (
-            <CountryPill flag={flag} name={name || egress.country} warp={egress.warp} />
-          )}
-        </div>
-        {addresses.map((addr) => (
-          <Tooltip key={addr.label} title={addr.value}>
-            <div className="card-egress-row">
-              <span className="egress-family">{addr.label}:</span>
-              <span
-                className={
-                  isEgressVisible ? 'address-visible egress-ip' : 'address-hidden egress-ip'
-                }
-              >
-                {addr.value}
-              </span>
-            </div>
-          </Tooltip>
-        ))}
-      </div>
-    );
-  };
+  const { t } = useTranslation();
 
   if (rows.length === 0) {
     return (
@@ -259,7 +185,6 @@ export default function OutboundCardList({
                 ))}
               </div>
             )}
-            {renderEgress(record.key, String(record.key))}
             <div className="card-foot">
               <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
               <span className="traffic-sep" />
