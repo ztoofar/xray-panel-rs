@@ -273,8 +273,7 @@ export default function OutboundCardList({
                   onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
                 >
                   {t('pages.xray.outbound.monthlyTotalColumn')}:{' '}
-                  {tr.total > 0 ? SizeFormatter.sizeFormat(tr.total) : t('unlimited')}{' '}
-                  <EditOutlined aria-hidden />
+                  {tr.total > 0 ? SizeFormatter.sizeFormat(tr.total) : t('unlimited')}
                 </Button>
               </Tooltip>
               <span className="card-test">

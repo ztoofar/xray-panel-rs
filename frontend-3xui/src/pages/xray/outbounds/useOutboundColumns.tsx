@@ -367,7 +367,7 @@ export function useOutboundColumns({
                 className={`traffic-limit-btn${over ? ' is-over' : ''}`}
                 onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
               >
-                {label} <EditOutlined aria-hidden />
+                {label}
               </Button>
             </Tooltip>
           );

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Space, Switch, Table, Tag, Tooltip } from 'antd';
-import { EditOutlined, HistoryOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
+import { HistoryOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 import { SizeFormatter } from '@/utils';
@@ -128,8 +128,7 @@ export default function SubscriptionOutbounds({
           className={`traffic-limit-btn${over ? ' is-over' : ''}`}
           onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
         >
-          {withLabel ? `${t('pages.xray.outbound.monthlyTotalColumn')}: ${label}` : label}{' '}
-          <EditOutlined aria-hidden />
+          {withLabel ? `${t('pages.xray.outbound.monthlyTotalColumn')}: ${label}` : label}
         </Button>
       </Tooltip>
     );
