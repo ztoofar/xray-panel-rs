@@ -182,6 +182,7 @@ pub fn build_config(
         .unwrap_or_else(|| json!({ "domainStrategy": "AsIs", "rules": [] }));
     ensure_api_rule(&mut routing);
     if runtime {
+        filter_disabled_rules(&mut routing);
         expand_routing_users(&mut routing, clients, inbounds);
     }
     config.insert("routing".into(), routing);
@@ -572,6 +573,21 @@ fn ensure_policy(policy: &mut Value) {
         "statsOutboundDownlink",
     ] {
         system.entry(key).or_insert_with(|| json!(true));
+    }
+}
+
+// The routing UI stores a panel-only `enabled` flag on each rule. Drop rules
+// with `enabled: false` from the runtime config so toggling a rule off stops
+// Xray from matching it, while keeping them intact in the API/template view.
+fn filter_disabled_rules(routing: &mut Value) {
+    let Some(rules) = routing.get_mut("rules").and_then(Value::as_array_mut) else {
+        return;
+    };
+    rules.retain(|rule| rule.get("enabled").and_then(Value::as_bool) != Some(false));
+    for rule in rules.iter_mut() {
+        if let Some(object) = rule.as_object_mut() {
+            object.remove("enabled");
+        }
     }
 }
 
@@ -1053,5 +1069,29 @@ mod tests {
         let outbounds = extra["outbounds"].as_array().unwrap();
         assert_eq!(outbounds.len(), 1);
         assert_eq!(outbounds[0]["protocol"], "blackhole");
+    }
+
+    #[test]
+    fn disabled_routing_rules_are_omitted_from_runtime_config() {
+        let extra = json!({
+            "routing": {
+                "rules": [
+                    { "type": "field", "enabled": false, "domain": ["example.com"], "outboundTag": "blocked" },
+                    { "type": "field", "enabled": true, "domain": ["ok.com"], "outboundTag": "direct" }
+                ]
+            }
+        });
+        let runtime = build_config(&[], &[], &extra, 10085, true).expect("runtime config");
+        let rules = runtime["routing"]["rules"].as_array().unwrap();
+        // API rule + the single enabled rule.
+        assert_eq!(rules.len(), 2);
+        assert_eq!(rules[1]["outboundTag"], "direct");
+        assert!(rules[1].get("enabled").is_none());
+
+        // The display/edit view preserves the disabled rule untouched.
+        let display = build_config(&[], &[], &extra, 10085, false).expect("display config");
+        let display_rules = display["routing"]["rules"].as_array().unwrap();
+        assert_eq!(display_rules.len(), 3);
+        assert_eq!(display_rules[1]["enabled"], false);
     }
 }

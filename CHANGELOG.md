@@ -2,6 +2,13 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.53] - 2026-12-09
+
+### Fixed
+- 修复将已有客户端（如 Trojan / Shadowsocks 等无 UUID 协议）关联到 VMess / VLESS 等入站时，未自动补全缺失凭据且静默吞掉 `service::apply` 错误导致无法使用的问题。
+- 修复路由规则列表与表单中的“启用 / 停用”开关在后端未生效的问题：生成 Xray 运行时配置时自动剔除 `enabled: false` 的规则。
+- 移除入站 TLS 表单中无用的“从面板设置证书”按钮。
+
 ## [0.2.52] - 2026-12-09
 
 ### Changed

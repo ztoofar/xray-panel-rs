@@ -576,7 +576,8 @@ async fn create_client_from_params(
     if inbound_ids.is_empty() {
         return Err("至少需要关联一个入站".into());
     }
-    let mut settings = compat_client_settings(state, params, &email, None, &inbound_ids).await?;
+    let mut settings =
+        compat_client_settings(&state.db, params, &email, None, &inbound_ids).await?;
     ensure_sub_id(&mut settings);
     let input = db::clients::ClientInput {
         inbound_id: inbound_ids[0],
@@ -841,7 +842,7 @@ async fn create_portable_client(
         "inboundIds".into(),
         serde_json::to_string(inbound_ids).unwrap_or_default(),
     );
-    let defaults = compat_client_settings(state, &params, email, None, inbound_ids).await?;
+    let defaults = compat_client_settings(&state.db, &params, email, None, inbound_ids).await?;
     let mut settings = portable_settings(client);
     if let (Some(settings), Some(defaults)) = (settings.as_object_mut(), defaults.as_object()) {
         for (key, value) in defaults {
@@ -990,13 +991,18 @@ pub async fn client_update(
     if inbound_ids.is_empty() {
         return Ok(fail("至少需要关联一个入站"));
     }
-    let mut settings =
-        match compat_client_settings(&state, &params, &next_email, Some(&existing), &inbound_ids)
-            .await
-        {
-            Ok(settings) => settings,
-            Err(message) => return Ok(fail(message)),
-        };
+    let mut settings = match compat_client_settings(
+        &state.db,
+        &params,
+        &next_email,
+        Some(&existing),
+        &inbound_ids,
+    )
+    .await
+    {
+        Ok(settings) => settings,
+        Err(message) => return Ok(fail(message)),
+    };
     ensure_sub_id(&mut settings);
     let input = db::clients::ClientInput {
         inbound_id: inbound_ids[0],
@@ -1097,7 +1103,7 @@ fn compat_inbound_ids(params: &HashMap<String, String>, existing: Option<&[i64]>
 }
 
 pub(super) async fn compat_client_settings(
-    state: &AppState,
+    db: &sqlx::SqlitePool,
     params: &HashMap<String, String>,
     email: &str,
     existing: Option<&Client>,
@@ -1132,7 +1138,7 @@ pub(super) async fn compat_client_settings(
     }
 
     for inbound_id in inbound_ids {
-        let inbound = db::inbounds::get(&state.db, *inbound_id)
+        let inbound = db::inbounds::get(db, *inbound_id)
             .await
             .map_err(|err| err.to_string())?
             .ok_or_else(|| format!("入站不存在: {inbound_id}"))?;
@@ -1200,7 +1206,7 @@ pub(super) async fn compat_client_settings(
                 }
             }
             "wireguard" => {
-                let used: Vec<String> = db::clients::list_by_inbound(&state.db, *inbound_id)
+                let used: Vec<String> = db::clients::list_by_inbound(db, *inbound_id)
                     .await
                     .unwrap_or_default()
                     .iter()
@@ -1507,10 +1513,38 @@ async fn attach_emails(
     attach: bool,
 ) -> AppResult<Value> {
     let mut affected = 0;
+    let empty_params = HashMap::new();
     for email in emails {
         let Some(client) = db::clients::find_by_email(&state.db, email).await? else {
             continue;
         };
+        if attach && !inbound_ids.is_empty() {
+            let next_settings = compat_client_settings(
+                &state.db,
+                &empty_params,
+                &client.email,
+                Some(&client),
+                inbound_ids,
+            )
+            .await
+            .map_err(crate::error::AppError::BadRequest)?;
+            if next_settings != client.settings.0 {
+                let input = db::clients::ClientInput {
+                    inbound_id: client.inbound_id,
+                    email: client.email.clone(),
+                    enable: client.enable,
+                    total: client.total,
+                    expiry_time: client.expiry_time,
+                    settings: next_settings,
+                    comment: client.comment.clone(),
+                    group_name: client.group_name.clone(),
+                    limit_ip: client.limit_ip,
+                    limit_hwid: client.limit_hwid,
+                    reset_days: client.reset_days,
+                };
+                db::clients::update(&state.db, client.id, &input).await?;
+            }
+        }
         for inbound_id in inbound_ids {
             if attach {
                 db::client_inbounds::attach(&state.db, client.id, *inbound_id).await?;
@@ -1522,7 +1556,9 @@ async fn attach_emails(
     }
     db::client_inbounds::delete_orphans(&state.db).await?;
     if affected > 0 {
-        let _ = service::apply(state).await;
+        service::apply(state).await.map_err(|err| {
+            crate::error::AppError::Apply(format!("关联已保存，但应用 Xray 配置失败：{err}"))
+        })?;
     }
     Ok(json!({ "affected": affected }))
 }

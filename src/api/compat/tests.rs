@@ -226,3 +226,99 @@ fn inbound_option_carries_fields_the_client_picker_filters_on() {
     assert_eq!(option["tlsFlowCapable"], json!(false));
     assert_eq!(option["ssMethod"], json!("2022-blake3-aes-128-gcm"));
 }
+
+#[tokio::test]
+async fn attaching_non_uuid_client_to_vmess_inbound_generates_uuid_credential() {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+    let trojan_id = crate::db::inbounds::create(
+        &pool,
+        &crate::db::inbounds::InboundInput {
+            user_id: 1,
+            total: 0,
+            remark: "tr".into(),
+            sub_sort_index: 1,
+            exclude_from_sub: false,
+            enable: true,
+            expiry_time: 0,
+            traffic_reset: "never".into(),
+            traffic_reset_day: 1,
+            listen: String::new(),
+            port: 1443,
+            protocol: "trojan".into(),
+            settings: json!({}),
+            stream_settings: json!({"network":"tcp","security":"none"}),
+            sniffing: json!({}),
+            tag: "in-trojan".into(),
+            share_addr_strategy: "node".into(),
+            share_addr: String::new(),
+            disable_flow: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    let vmess_id = crate::db::inbounds::create(
+        &pool,
+        &crate::db::inbounds::InboundInput {
+            user_id: 1,
+            total: 0,
+            remark: "vm".into(),
+            sub_sort_index: 2,
+            exclude_from_sub: false,
+            enable: true,
+            expiry_time: 0,
+            traffic_reset: "never".into(),
+            traffic_reset_day: 1,
+            listen: String::new(),
+            port: 2443,
+            protocol: "vmess".into(),
+            settings: json!({}),
+            stream_settings: json!({"network":"tcp","security":"none"}),
+            sniffing: json!({}),
+            tag: "in-vmess".into(),
+            share_addr_strategy: "node".into(),
+            share_addr: String::new(),
+            disable_flow: false,
+        },
+    )
+    .await
+    .unwrap();
+
+    let client_id = crate::db::clients::create(
+        &pool,
+        &crate::db::clients::ClientInput {
+            inbound_id: trojan_id,
+            email: "alice".into(),
+            enable: true,
+            total: 0,
+            expiry_time: 0,
+            settings: json!({"password": "secret"}),
+            comment: String::new(),
+            group_name: String::new(),
+            limit_ip: 0,
+            limit_hwid: 0,
+            reset_days: 0,
+        },
+    )
+    .await
+    .unwrap();
+    let client = crate::db::clients::get(&pool, client_id)
+        .await
+        .unwrap()
+        .unwrap();
+
+    let empty = std::collections::HashMap::new();
+    let next_settings =
+        super::clients::compat_client_settings(&pool, &empty, "alice", Some(&client), &[vmess_id])
+            .await
+            .unwrap();
+    assert_eq!(next_settings["password"], json!("secret"));
+    let generated_id = next_settings["id"].as_str().unwrap_or("");
+    assert!(!generated_id.is_empty());
+}
