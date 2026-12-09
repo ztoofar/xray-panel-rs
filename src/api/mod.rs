@@ -346,6 +346,10 @@ pub fn router(state: AppState) -> Router {
             post(compat::xray_reset_outbound_traffic),
         )
         .route(
+            "/panel/api/xray/setOutboundLimit",
+            post(compat::xray_set_outbound_limit),
+        )
+        .route(
             "/panel/api/xray/outboundCheckStatus",
             get(crate::outbound_check::status),
         )

@@ -2222,7 +2222,11 @@
         "server": "Server",
         "city": "City",
         "allCities": "All Cities",
-        "moveToTop": "Move to top"
+        "moveToTop": "Move to top",
+        "totalTraffic": "Total Traffic (GB)",
+        "totalTrafficHint": "0 means unlimited; disables the outbound and sends a notification when uplink or downlink reaches this limit",
+        "setTotalTraffic": "Set Traffic Limit",
+        "trafficLimitShort": "Limit {limit}"
       },
       "outboundSub": {
         "manage": "Subscriptions",

@@ -2,6 +2,15 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.48] - 2026-12-09
+
+### Added
+- 出站节点新增总流量上限设置与启停开关（支持模板出站与订阅出站）：新增 `outbound_traffics.total` / `enabled` 列及 `/panel/api/xray/setOutboundLimit` 接口，支持表单配置与列表快捷设置。
+- 出站节点上行或下行任意方向达到总流量上限后，自动停用节点、重载 Xray 运行时配置（剔除已停用出站及指向它的路由规则），并通过企业微信 Webhook 发送停用通知。
+
+### Fixed
+- 修复出站流量重置接口传入 `-alltags-` 时未重置全部出站流量的问题。
+
 ## [0.2.47] - 2026-12-02
 
 ### Changed

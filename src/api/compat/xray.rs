@@ -10,7 +10,15 @@ pub async fn xray_outbounds_traffic(State(state): State<AppState>) -> AppResult<
     let rows = db::outbounds::list_traffic(&state.db).await?;
     Ok(ok(Value::Array(
         rows.into_iter()
-            .map(|row| json!({ "tag": row.tag, "up": row.up, "down": row.down }))
+            .map(|row| {
+                json!({
+                    "tag": row.tag,
+                    "up": row.up,
+                    "down": row.down,
+                    "total": row.total,
+                    "enabled": row.enabled,
+                })
+            })
             .collect(),
     )))
 }
@@ -203,10 +211,119 @@ pub async fn xray_reset_outbound_traffic(
     req: Request,
 ) -> AppResult<Json<Value>> {
     let params = read_params(req).await?;
-    if let Some(tag) = params.get("tag").filter(|value| !value.trim().is_empty()) {
+    if let Some(tag) = params
+        .get("tag")
+        .map(|value| value.trim())
+        .filter(|value| !value.is_empty() && *value != "-alltags-")
+    {
         db::outbounds::reset_traffic(&state.db, tag).await?;
     } else {
         db::outbounds::reset_all(&state.db).await?;
     }
     Ok(ok(Value::Null))
+}
+
+pub async fn xray_set_outbound_limit(
+    State(state): State<AppState>,
+    req: Request,
+) -> AppResult<Json<Value>> {
+    let params = read_params(req).await?;
+    let tag = params.get("tag").map(|v| v.trim()).unwrap_or("");
+    if tag.is_empty() {
+        return Ok(fail("缺少出站标签"));
+    }
+    if let Some(old_tag) = params
+        .get("oldTag")
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty() && *v != tag)
+    {
+        db::outbounds::rename_tag(&state.db, old_tag, tag).await?;
+    }
+
+    let total_param = match params
+        .get("total")
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+    {
+        Some(raw) => match raw.parse::<i64>() {
+            Ok(val) if val >= 0 => Some(val),
+            _ => return Ok(fail("总流量必须为非负整数")),
+        },
+        None => None,
+    };
+    let enabled_param = match params
+        .get("enabled")
+        .map(|v| v.trim())
+        .filter(|v| !v.is_empty())
+    {
+        Some(raw) => match raw.to_ascii_lowercase().as_str() {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => return Ok(fail("enabled 参数无效")),
+        },
+        None => None,
+    };
+
+    if let Some(total) = total_param {
+        db::outbounds::set_total(&state.db, tag, total).await?;
+    }
+
+    let mut need_apply = false;
+    let mut auto_disabled: Option<crate::notify::OutboundQuotaDisable> = None;
+
+    if let Some(enabled) = enabled_param {
+        if enabled {
+            if let Some(row) = db::outbounds::get(&state.db, tag).await? {
+                if row.total > 0 && (row.up >= row.total || row.down >= row.total) {
+                    return Ok(fail(
+                        "该出站已达到流量上限，请先重置流量或调大总流量后再启用",
+                    ));
+                }
+            }
+        }
+        db::outbounds::set_enable(&state.db, tag, enabled).await?;
+        need_apply = true;
+    } else if total_param.is_some() {
+        if let Some(row) = db::outbounds::get(&state.db, tag).await? {
+            if row.enabled && row.total > 0 && (row.up >= row.total || row.down >= row.total) {
+                db::outbounds::set_enable(&state.db, tag, false).await?;
+                need_apply = true;
+                auto_disabled = Some(crate::notify::OutboundQuotaDisable {
+                    tag: row.tag,
+                    up: row.up,
+                    down: row.down,
+                    total: row.total,
+                });
+            }
+        }
+    }
+
+    if need_apply {
+        service::apply(&state).await.map_err(|err| {
+            crate::error::AppError::Apply(format!("已保存，但应用配置失败：{err}"))
+        })?;
+    }
+    if let Some(item) = auto_disabled {
+        crate::notify::spawn_outbound_quota_disabled(state.clone(), vec![item]);
+    }
+    state.refresh_notify.notify_one();
+
+    let row = db::outbounds::get(&state.db, tag).await?;
+    let payload = match row {
+        Some(row) => json!({
+            "tag": row.tag,
+            "up": row.up,
+            "down": row.down,
+            "total": row.total,
+            "enabled": row.enabled,
+        }),
+        None => json!({
+            "tag": tag,
+            "up": 0,
+            "down": 0,
+            "total": total_param.unwrap_or(0),
+            "enabled": enabled_param.unwrap_or(true),
+        }),
+    };
+    Ok(ok(payload))
 }

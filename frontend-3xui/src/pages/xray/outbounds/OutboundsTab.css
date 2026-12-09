@@ -224,6 +224,26 @@
   width: 4px;
 }
 
+.traffic-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.traffic-limit {
+  font-size: 11px;
+  color: var(--ant-color-text-secondary);
+}
+
+.traffic-limit.is-over {
+  color: var(--ant-color-error);
+  font-weight: 500;
+}
+
+.outbound-disabled {
+  opacity: 0.55;
+}
+
 .pill-ok,
 .pill-fail {
   display: inline-flex;

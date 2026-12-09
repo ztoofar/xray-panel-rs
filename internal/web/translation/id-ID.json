@@ -2062,7 +2062,11 @@
         "server": "Server",
         "city": "Kota",
         "allCities": "Semua Kota",
-        "moveToTop": "Pindahkan ke atas"
+        "moveToTop": "Pindahkan ke atas",
+        "totalTraffic": "Total Traffic (GB)",
+        "totalTrafficHint": "0 means unlimited; disables the outbound and sends a notification when uplink or downlink reaches this limit",
+        "setTotalTraffic": "Set Traffic Limit",
+        "trafficLimitShort": "Limit {limit}"
       },
       "outboundSub": {
         "manage": "Langganan",

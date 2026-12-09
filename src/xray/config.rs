@@ -59,6 +59,51 @@ pub fn default_extra() -> Value {
     serde_json::from_str(DEFAULT_EXTRA_JSON).expect("default xray extra is valid JSON")
 }
 
+/// Remove disabled outbounds from a runtime Xray config view so Xray stops
+/// dialing them and balancers skip them. Keeps a fallback blackhole if every
+/// outbound was disabled, and drops direct routing rules / balancer fallbacks
+/// pointing at disabled tags.
+pub fn apply_disabled_outbounds(extra: &mut Value, disabled: &HashSet<String>) {
+    if disabled.is_empty() {
+        return;
+    }
+    let Some(object) = extra.as_object_mut() else {
+        return;
+    };
+    if let Some(outbounds) = object.get_mut("outbounds").and_then(Value::as_array_mut) {
+        outbounds.retain(|item| {
+            item.get("tag")
+                .and_then(Value::as_str)
+                .is_none_or(|tag| !disabled.contains(tag))
+        });
+        if outbounds.is_empty() {
+            outbounds.push(json!({ "tag": "blocked", "protocol": "blackhole" }));
+        }
+    }
+    if let Some(routing) = object.get_mut("routing").and_then(Value::as_object_mut) {
+        if let Some(rules) = routing.get_mut("rules").and_then(Value::as_array_mut) {
+            rules.retain(|rule| {
+                rule.get("outboundTag")
+                    .and_then(Value::as_str)
+                    .is_none_or(|tag| !disabled.contains(tag))
+            });
+        }
+        if let Some(balancers) = routing.get_mut("balancers").and_then(Value::as_array_mut) {
+            for balancer in balancers {
+                if let Some(balancer_obj) = balancer.as_object_mut() {
+                    if balancer_obj
+                        .get("fallbackTag")
+                        .and_then(Value::as_str)
+                        .is_some_and(|tag| disabled.contains(tag))
+                    {
+                        balancer_obj.remove("fallbackTag");
+                    }
+                }
+            }
+        }
+    }
+}
+
 pub fn build_config(
     inbounds: &[Inbound],
     clients: &[Client],
@@ -966,5 +1011,47 @@ mod tests {
             .as_array()
             .expect("user array");
         assert_eq!(users, &vec![json!("u1")]);
+    }
+
+    #[test]
+    fn disabled_outbounds_are_removed_from_runtime_config() {
+        let mut extra = json!({
+            "outbounds": [
+                { "tag": "hk-1", "protocol": "vless" },
+                { "tag": "direct", "protocol": "freedom" }
+            ],
+            "routing": {
+                "rules": [
+                    { "type": "field", "outboundTag": "hk-1" },
+                    { "type": "field", "outboundTag": "direct" }
+                ],
+                "balancers": [
+                    { "tag": "b1", "selector": ["hk-"], "fallbackTag": "hk-1" }
+                ]
+            }
+        });
+        let disabled = HashSet::from(["hk-1".to_string()]);
+        apply_disabled_outbounds(&mut extra, &disabled);
+
+        let outbounds = extra["outbounds"].as_array().unwrap();
+        assert_eq!(outbounds.len(), 1);
+        assert_eq!(outbounds[0]["tag"], "direct");
+        let rules = extra["routing"]["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0]["outboundTag"], "direct");
+        assert!(extra["routing"]["balancers"][0]
+            .get("fallbackTag")
+            .is_none());
+    }
+
+    #[test]
+    fn disabling_every_outbound_leaves_fallback_blackhole() {
+        let mut extra = json!({
+            "outbounds": [{ "tag": "only", "protocol": "vless" }]
+        });
+        apply_disabled_outbounds(&mut extra, &HashSet::from(["only".to_string()]));
+        let outbounds = extra["outbounds"].as_array().unwrap();
+        assert_eq!(outbounds.len(), 1);
+        assert_eq!(outbounds[0]["protocol"], "blackhole");
     }
 }

@@ -73,6 +73,7 @@ export default function XrayPage() {
     testingAll,
     fetchAll,
     resetOutboundsTraffic,
+    setOutboundLimit,
     testOutbound,
     testSubscriptionOutbound,
     testAllOutbounds,
@@ -213,6 +214,7 @@ export default function XrayPage() {
             subscriptionOutboundTags={subscriptionOutboundTags}
             isMobile={isMobile}
             onResetTraffic={resetOutboundsTraffic}
+            onSetOutboundLimit={setOutboundLimit}
             onTest={onTestOutbound}
             onTestSubscription={onTestSubscription}
             onTestAll={testAllOutbounds}

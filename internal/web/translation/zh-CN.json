@@ -2101,7 +2101,11 @@
         "server": "服务器",
         "city": "城市",
         "allCities": "所有城市",
-        "moveToTop": "移到顶部"
+        "moveToTop": "移到顶部",
+        "totalTraffic": "总流量 (GB)",
+        "totalTrafficHint": "0 表示无限制；上行或下行任意方向达到此限额后将自动停用该出站并发送通知",
+        "setTotalTraffic": "设置总流量",
+        "trafficLimitShort": "限额 {limit}"
       },
       "outboundSub": {
         "manage": "订阅",

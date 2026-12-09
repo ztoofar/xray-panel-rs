@@ -102,6 +102,8 @@ pub async fn test_extra(state: &AppState, extra: &Value) -> anyhow::Result<()> {
     let mut extra = extra.clone();
     let (prepend, append) = outbound_subs::active_split(state).await?;
     outbound_subs::merge_into_extra(&mut extra, &prepend, &append);
+    let disabled = db::outbounds::disabled_tags(&state.db).await?;
+    crate::xray::config::apply_disabled_outbounds(&mut extra, &disabled);
     let config = build_config(&inbounds, &clients, &extra, state.cfg.xray_api_port(), true)?;
     write_test_config(state, &config).await
 }
@@ -132,6 +134,8 @@ pub async fn runtime_config_value(state: &AppState) -> anyhow::Result<Value> {
     let mut extra = load_extra(state).await?;
     let (prepend, append) = outbound_subs::active_split(state).await?;
     outbound_subs::merge_into_extra(&mut extra, &prepend, &append);
+    let disabled = db::outbounds::disabled_tags(&state.db).await?;
+    crate::xray::config::apply_disabled_outbounds(&mut extra, &disabled);
     build_config(&inbounds, &clients, &extra, state.cfg.xray_api_port(), true)
 }
 

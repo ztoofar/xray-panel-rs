@@ -2062,7 +2062,11 @@
         "server": "サーバー",
         "city": "都市",
         "allCities": "すべての都市",
-        "moveToTop": "先頭に移動"
+        "moveToTop": "先頭に移動",
+        "totalTraffic": "Total Traffic (GB)",
+        "totalTrafficHint": "0 means unlimited; disables the outbound and sends a notification when uplink or downlink reaches this limit",
+        "setTotalTraffic": "Set Traffic Limit",
+        "trafficLimitShort": "Limit {limit}"
       },
       "outboundSub": {
         "manage": "サブスクリプション",

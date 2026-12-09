@@ -71,6 +71,69 @@ async fn send_failed_login(
     send_text(state, content).await
 }
 
+pub(crate) struct OutboundQuotaDisable {
+    pub tag: String,
+    pub up: i64,
+    pub down: i64,
+    pub total: i64,
+}
+
+pub(crate) fn spawn_outbound_quota_disabled(state: AppState, items: Vec<OutboundQuotaDisable>) {
+    if items.is_empty() {
+        return;
+    }
+    tokio::spawn(async move {
+        let content = format_outbound_quota_disabled(&items, china_now());
+        if let Err(err) = send_text(&state, content).await {
+            tracing::warn!(error = %err, "outbound traffic limit notification failed");
+        }
+    });
+}
+
+fn format_outbound_quota_disabled(
+    items: &[OutboundQuotaDisable],
+    at: chrono::DateTime<chrono::FixedOffset>,
+) -> String {
+    let mut content =
+        String::from("【Lumen 出站流量超限停用】\n以下出站节点因流量达到上限已自动停用：");
+    for item in items {
+        let reason = match (item.up >= item.total, item.down >= item.total) {
+            (true, true) => "上行与下行",
+            (true, false) => "上行",
+            (false, true) => "下行",
+            (false, false) => "流量",
+        };
+        content.push_str(&format!(
+            "\n- {}（触发：{}，上行：{}，下行：{}，限额：{}）",
+            clean_field(&item.tag),
+            reason,
+            format_bytes(item.up),
+            format_bytes(item.down),
+            format_bytes(item.total),
+        ));
+    }
+    content.push_str(&format!(
+        "\n时间：{}",
+        at.format("%Y-%m-%d %H:%M:%S +08:00")
+    ));
+    content
+}
+
+fn format_bytes(bytes: i64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes.max(0) as f64;
+    let mut idx = 0;
+    while value >= 1024.0 && idx + 1 < UNITS.len() {
+        value /= 1024.0;
+        idx += 1;
+    }
+    if idx == 0 {
+        format!("{} B", bytes.max(0))
+    } else {
+        format!("{value:.2} {}", UNITS[idx])
+    }
+}
+
 fn china_now() -> chrono::DateTime<chrono::FixedOffset> {
     let offset = chrono::FixedOffset::east_opt(8 * 3600).expect("UTC+8 is valid");
     chrono::Utc::now().with_timezone(&offset)
@@ -119,6 +182,8 @@ async fn webhook_url(state: &AppState) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use chrono::TimeZone;
+
     use super::*;
 
     fn headers(pairs: &[(&'static str, &str)]) -> HeaderMap {
@@ -158,5 +223,33 @@ mod tests {
         assert_eq!(clean_field("  admin\nsecond line  "), "admin second line");
         assert_eq!(clean_field(""), "(空)");
         assert_eq!(clean_field(&"a".repeat(200)).chars().count(), 100);
+    }
+
+    #[test]
+    fn outbound_quota_message_reports_trigger_direction_and_formatted_sizes() {
+        let at = chrono::FixedOffset::east_opt(8 * 3600)
+            .unwrap()
+            .with_ymd_and_hms(2026, 12, 9, 19, 30, 0)
+            .unwrap();
+        let text = format_outbound_quota_disabled(
+            &[
+                OutboundQuotaDisable {
+                    tag: "hk-up".into(),
+                    up: 1024 * 1024 * 1024,
+                    down: 512 * 1024 * 1024,
+                    total: 1024 * 1024 * 1024,
+                },
+                OutboundQuotaDisable {
+                    tag: "hk-down".into(),
+                    up: 100,
+                    down: 2 * 1024 * 1024 * 1024,
+                    total: 1024 * 1024 * 1024,
+                },
+            ],
+            at,
+        );
+        assert!(text.contains("hk-up（触发：上行，上行：1.00 GB，下行：512.00 MB，限额：1.00 GB）"));
+        assert!(text.contains("hk-down（触发：下行，上行：100 B，下行：2.00 GB，限额：1.00 GB）"));
+        assert!(text.contains("2026-12-09 19:30:00 +08:00"));
     }
 }

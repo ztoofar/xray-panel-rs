@@ -89,12 +89,28 @@ export function testModeLabel(mode: string, t: TFunction): string {
   return mode === 'real' ? t('pages.xray.outbound.modeRealDelay') : mode.toUpperCase();
 }
 
+export interface OutboundTrafficInfo {
+  up: number;
+  down: number;
+  total: number;
+  enabled: boolean;
+}
+
 export function trafficFor(
   outboundsTraffic: OutboundTrafficRow[],
   o: OutboundRow,
-): { up: number; down: number } {
+): OutboundTrafficInfo {
   const tr = outboundsTraffic.find((x) => x.tag === o.tag);
-  return { up: tr?.up || 0, down: tr?.down || 0 };
+  return {
+    up: tr?.up || 0,
+    down: tr?.down || 0,
+    total: tr?.total || 0,
+    enabled: tr?.enabled !== false,
+  };
+}
+
+export function isOutboundOverQuota(tr: OutboundTrafficInfo): boolean {
+  return tr.total > 0 && (tr.up >= tr.total || tr.down >= tr.total);
 }
 
 export function countryFlag(country?: string): string {

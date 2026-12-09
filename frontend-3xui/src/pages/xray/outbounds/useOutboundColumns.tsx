@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dropdown, Tag, Tooltip } from 'antd';
+import { Button, Dropdown, Switch, Tag, Tooltip } from 'antd';
 import {
   RetweetOutlined,
   MoreOutlined,
@@ -13,6 +13,7 @@ import {
   ArrowDownOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
+  DashboardOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
@@ -32,6 +33,7 @@ import {
   effectiveTestMode,
   countryFlag,
   countryName,
+  isOutboundOverQuota,
   isTesting,
   isUntestable,
   outboundAddresses,
@@ -52,6 +54,8 @@ interface OutboundColumnsParams {
   moveDown: (idx: number) => void;
   confirmDelete: (idx: number) => void;
   onResetTraffic: (tag: string) => void;
+  onToggleEnable: (tag: string, enabled: boolean) => void;
+  onOpenLimitModal: (tag: string, currentTotal: number) => void;
   onTest: (index: number, mode: string) => void;
 }
 
@@ -66,6 +70,8 @@ export function useOutboundColumns({
   moveDown,
   confirmDelete,
   onResetTraffic,
+  onToggleEnable,
+  onOpenLimitModal,
   onTest,
 }: OutboundColumnsParams): ColumnsType<OutboundRow> {
   const { t, i18n } = useTranslation();
@@ -127,6 +133,20 @@ export function useOutboundColumns({
                       onClick: () => moveDown(index),
                     },
                     {
+                      key: 'limit',
+                      label: (
+                        <>
+                          <DashboardOutlined aria-hidden />{' '}
+                          {t('pages.xray.outbound.setTotalTraffic')}
+                        </>
+                      ),
+                      onClick: () => {
+                        const row = rows[index];
+                        const tr = trafficFor(outboundsTraffic, row);
+                        onOpenLimitModal(row.tag || '', tr.total);
+                      },
+                    },
+                    {
                       key: 'reset',
                       label: (
                         <>
@@ -160,29 +180,51 @@ export function useOutboundColumns({
         ),
       },
       {
+        title: t('enable'),
+        key: 'enabled',
+        align: 'center',
+        width: 72,
+        render: (_v, record) => {
+          const tr = trafficFor(outboundsTraffic, record);
+          return (
+            <Switch
+              size="small"
+              aria-label={t('enable')}
+              checked={tr.enabled}
+              disabled={!record.tag}
+              onChange={(checked) => onToggleEnable(record.tag || '', checked)}
+            />
+          );
+        },
+      },
+      {
         title: t('pages.xray.outbound.tag'),
         key: 'identity',
         align: 'left',
-        render: (_v, record) => (
-          <div className="identity-cell">
-            <Tooltip title={record.tag}>
-              <span className="tag-name">{record.tag}</span>
-            </Tooltip>
-            <div className="protocol-line">
-              <Tag color="green">{record.protocol}</Tag>
-              {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].some(
-                (id) => isOutboundProtocol(record, id),
-              ) && (
-                <>
-                  <Tag>{record.streamSettings?.network}</Tag>
-                  {showSecurity(record.streamSettings?.security) && (
-                    <Tag color="purple">{record.streamSettings?.security}</Tag>
-                  )}
-                </>
-              )}
+        render: (_v, record) => {
+          const tr = trafficFor(outboundsTraffic, record);
+          return (
+            <div className={`identity-cell${tr.enabled ? '' : ' outbound-disabled'}`}>
+              <Tooltip title={record.tag}>
+                <span className="tag-name">{record.tag}</span>
+              </Tooltip>
+              <div className="protocol-line">
+                {!tr.enabled && <Tag color="default">{t('disabled')}</Tag>}
+                <Tag color="green">{record.protocol}</Tag>
+                {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].some(
+                  (id) => isOutboundProtocol(record, id),
+                ) && (
+                  <>
+                    <Tag>{record.streamSettings?.network}</Tag>
+                    {showSecurity(record.streamSettings?.security) && (
+                      <Tag color="purple">{record.streamSettings?.security}</Tag>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        ),
+          );
+        },
       },
       {
         title: t('pages.inbounds.address'),
@@ -297,15 +339,25 @@ export function useOutboundColumns({
         title: t('pages.inbounds.traffic'),
         key: 'traffic',
         align: 'left',
-        width: 200,
+        width: 210,
         render: (_v, record) => {
           const tr = trafficFor(outboundsTraffic, record);
+          const over = isOutboundOverQuota(tr);
           return (
-            <>
-              <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
-              <span className="traffic-sep" />
-              <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
-            </>
+            <div className="traffic-stack">
+              <div>
+                <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
+                <span className="traffic-sep" />
+                <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
+              </div>
+              {tr.total > 0 && (
+                <span className={`traffic-limit${over ? ' is-over' : ''}`}>
+                  {t('pages.xray.outbound.trafficLimitShort', {
+                    limit: SizeFormatter.sizeFormat(tr.total),
+                  })}
+                </span>
+              )}
+            </div>
           );
         },
       },

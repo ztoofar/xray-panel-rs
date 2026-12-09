@@ -63,6 +63,13 @@ export type SetTemplate = (
   next: XraySettingsValue | null | ((prev: XraySettingsValue | null) => XraySettingsValue | null),
 ) => void;
 
+export interface SetOutboundLimitParams {
+  tag: string;
+  oldTag?: string;
+  total?: number;
+  enabled?: boolean;
+}
+
 export interface UseXraySettingResult {
   fetched: boolean;
   spinning: boolean;
@@ -85,6 +92,7 @@ export interface UseXraySettingResult {
   fetchAll: () => Promise<void>;
   fetchOutboundsTraffic: () => Promise<void>;
   resetOutboundsTraffic: (tag: string) => Promise<void>;
+  setOutboundLimit: (params: SetOutboundLimitParams) => Promise<boolean>;
   testOutbound: (
     index: number,
     outbound: unknown,
@@ -277,6 +285,14 @@ export function useXraySetting(): UseXraySettingResult {
     },
   });
 
+  const setOutboundLimitMut = useMutation({
+    mutationFn: (params: SetOutboundLimitParams) =>
+      HttpUtil.post('/panel/api/xray/setOutboundLimit', params),
+    onSuccess: (msg) => {
+      if (msg?.success) queryClient.invalidateQueries({ queryKey: keys.xray.outboundsTraffic() });
+    },
+  });
+
   const resetDefaultMut = useMutation({
     mutationFn: async (): Promise<Msg<XraySettingsValue>> => {
       const raw = await HttpUtil.get('/panel/api/setting/getDefaultJsonConfig');
@@ -301,6 +317,13 @@ export function useXraySetting(): UseXraySettingResult {
       await resetTrafficMut.mutateAsync(tag);
     },
     [resetTrafficMut],
+  );
+  const setOutboundLimit = useCallback(
+    async (params: SetOutboundLimitParams) => {
+      const msg = await setOutboundLimitMut.mutateAsync(params);
+      return !!msg?.success;
+    },
+    [setOutboundLimitMut],
   );
   const resetToDefault = useCallback(async () => {
     await resetDefaultMut.mutateAsync();
@@ -526,6 +549,7 @@ export function useXraySetting(): UseXraySettingResult {
       fetchAll,
       fetchOutboundsTraffic: fetchOutboundsTrafficCb,
       resetOutboundsTraffic,
+      setOutboundLimit,
       testOutbound,
       testSubscriptionOutbound,
       testAllOutbounds,
@@ -554,6 +578,7 @@ export function useXraySetting(): UseXraySettingResult {
       fetchAll,
       fetchOutboundsTrafficCb,
       resetOutboundsTraffic,
+      setOutboundLimit,
       testOutbound,
       testSubscriptionOutbound,
       testAllOutbounds,

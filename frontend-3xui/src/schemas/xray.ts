@@ -65,6 +65,8 @@ export const OutboundTrafficRowSchema = z.object({
   tag: z.string(),
   up: z.number(),
   down: z.number(),
+  total: z.number().optional(),
+  enabled: z.boolean().optional(),
 });
 
 export const OutboundTrafficListSchema = z.array(OutboundTrafficRowSchema);

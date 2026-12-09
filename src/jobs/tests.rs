@@ -671,3 +671,69 @@ async fn billing_slot_wakes_a_waiter() {
     sink.push(billing_sample(7)).await;
     assert_eq!(waiter.await.unwrap(), 7);
 }
+
+#[tokio::test]
+async fn outbound_quota_disables_when_either_uplink_or_downlink_reaches_total() {
+    let pool = sqlx::sqlite::SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+
+    db::outbounds::set_total(&pool, "up-hit", 1_000)
+        .await
+        .unwrap();
+    db::outbounds::set_total(&pool, "down-hit", 1_000)
+        .await
+        .unwrap();
+    db::outbounds::set_total(&pool, "under-each", 1_000)
+        .await
+        .unwrap();
+
+    let up = HashMap::from([
+        ("up-hit".to_string(), 1_000),
+        ("down-hit".to_string(), 200),
+        ("under-each".to_string(), 600),
+    ]);
+    let down = HashMap::from([
+        ("up-hit".to_string(), 100),
+        ("down-hit".to_string(), 1_200),
+        ("under-each".to_string(), 600),
+    ]);
+
+    let disabled = billing::enforce_outbound_traffic(&pool, true, &up, &down)
+        .await
+        .unwrap();
+    let tags: Vec<&str> = disabled.iter().map(|item| item.tag.as_str()).collect();
+    assert_eq!(tags, vec!["down-hit", "up-hit"]);
+
+    // Sum is 1200 >= 1000, but neither uplink nor downlink reached 1000.
+    assert!(
+        db::outbounds::get(&pool, "under-each")
+            .await
+            .unwrap()
+            .unwrap()
+            .enabled
+    );
+    assert!(
+        !db::outbounds::get(&pool, "up-hit")
+            .await
+            .unwrap()
+            .unwrap()
+            .enabled
+    );
+    assert!(
+        !db::outbounds::get(&pool, "down-hit")
+            .await
+            .unwrap()
+            .unwrap()
+            .enabled
+    );
+
+    // Subsequent ticks must not notify again for already-disabled outbounds.
+    let second = billing::enforce_outbound_traffic(&pool, false, &HashMap::new(), &HashMap::new())
+        .await
+        .unwrap();
+    assert!(second.is_empty());
+}

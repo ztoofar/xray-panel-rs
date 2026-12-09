@@ -98,6 +98,8 @@ pub struct OutboundTraffic {
     pub last_up: i64,
     #[serde(skip_serializing)]
     pub last_down: i64,
+    pub total: i64,
+    pub enabled: bool,
     pub updated_at: i64,
 }
 

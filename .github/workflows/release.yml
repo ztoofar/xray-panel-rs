@@ -69,10 +69,9 @@ jobs:
           body: |
             ## 更新内容
 
-            - 补齐工程规范文件：新增 `.editorconfig`、`rustfmt.toml`、`CHANGELOG.md`、
-              `SECURITY.md`，完善 `.gitattributes` 统一 LF 行尾符
-            - 完善 `Cargo.toml` 元数据并将 clippy 配置收口至 `[lints.clippy]`；
-              CI 启用 `Swatinem/rust-cache@v2` 加速构建
-            - 整理仓库结构：合并清理已停用的 `.github/release-notes/`，将测速
-              排查脚本从 `deploy/` 移至 `scripts/`
+            - 出站节点新增总流量上限设置与启停开关（同时支持模板出站与订阅出站），
+              支持在出站表单与列表快捷菜单中配置
+            - 当出站节点的上行或下行任意方向达到总流量上限时，自动停用该节点、
+              热更新 Xray 运行时配置，并通过企业微信 Webhook 发送超限停用通知
+            - 修复重置全部出站流量时 `-alltags-` 参数未正确生效的问题
 

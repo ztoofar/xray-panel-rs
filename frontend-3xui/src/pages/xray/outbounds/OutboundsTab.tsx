@@ -37,7 +37,7 @@ import {
 } from '@ant-design/icons';
 
 import { isOutboundProtocol } from '@/schemas/primitives';
-import { HttpUtil } from '@/utils';
+import { HttpUtil, NumberFormatter, SizeFormatter } from '@/utils';
 import { onNumber } from '@/utils/onNumber';
 import PromptModal from '@/components/feedback/PromptModal';
 import TextModal from '@/components/feedback/TextModal';
@@ -50,6 +50,7 @@ import { isBalancerLoopbackTag } from '../balancers/balancer-loopback';
 import type {
   XraySettingsValue,
   SetTemplate,
+  SetOutboundLimitParams,
   OutboundTestMode,
   OutboundTestState,
   OutboundTrafficRow,
@@ -94,6 +95,7 @@ interface OutboundsTabProps {
   subscriptionOutboundTags?: string[];
   isMobile: boolean;
   onResetTraffic: (tag: string) => void;
+  onSetOutboundLimit?: (params: SetOutboundLimitParams) => Promise<boolean>;
   onTest: (index: number, mode: string) => void;
   onTestSubscription: (outbound: Record<string, unknown>, mode: string) => void;
   onTestAll: (mode: string) => void;
@@ -112,6 +114,7 @@ export default function OutboundsTab({
   subscriptionOutboundTags,
   isMobile,
   onResetTraffic,
+  onSetOutboundLimit,
   onTest,
   onTestSubscription,
   onTestAll,
@@ -125,7 +128,14 @@ export default function OutboundsTab({
   const [modalOpen, setModalOpen] = useState(false);
   const [editingOutbound, setEditingOutbound] = useState<Record<string, unknown> | null>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingInitialTotal, setEditingInitialTotal] = useState(0);
   const [existingTags, setExistingTags] = useState<string[]>([]);
+  const [limitModal, setLimitModal] = useState<{
+    open: boolean;
+    tag: string;
+    totalBytes: number;
+    saving: boolean;
+  }>({ open: false, tag: '', totalBytes: 0, saving: false });
 
   // Subscription manager (CRUD + reorder + refresh + preview)
   const [subDrawerOpen, setSubDrawerOpen] = useState(false);
@@ -204,6 +214,7 @@ export default function OutboundsTab({
   function openAdd() {
     setEditingOutbound(null);
     setEditingIndex(null);
+    setEditingInitialTotal(0);
     setExistingTags(
       (templateSettings?.outbounds || []).map((o) => o?.tag).filter((tg): tg is string => !!tg),
     );
@@ -216,8 +227,14 @@ export default function OutboundsTab({
   }
   function openEdit(idx: number) {
     const target = originalOutboundIndex(rowsRef.current, idx);
-    setEditingOutbound((templateSettings?.outbounds || [])[target] as Record<string, unknown>);
+    const targetOutbound = (templateSettings?.outbounds || [])[target] as
+      | Record<string, unknown>
+      | undefined;
+    const targetTag = typeof targetOutbound?.tag === 'string' ? targetOutbound.tag : '';
+    const existingTraffic = outboundsTraffic.find((row) => row.tag === targetTag);
+    setEditingOutbound(targetOutbound ?? null);
     setEditingIndex(target);
+    setEditingInitialTotal(existingTraffic?.total ?? 0);
     setExistingTags(
       (templateSettings?.outbounds || [])
         .filter((_, i) => i !== target)
@@ -226,22 +243,64 @@ export default function OutboundsTab({
     );
     setModalOpen(true);
   }
-  function onConfirm(outbound: Record<string, unknown>) {
+  function onConfirm(outbound: Record<string, unknown>, totalBytes: number) {
+    const newTag = typeof outbound.tag === 'string' ? outbound.tag.trim() : '';
+    const oldTag =
+      editingIndex != null
+        ? (templateSettings?.outbounds?.[editingIndex]?.tag ?? '').trim()
+        : '';
     mutate((tt) => {
       if (!Array.isArray(tt.outbounds)) tt.outbounds = [];
-      const newTag = typeof outbound.tag === 'string' ? outbound.tag : '';
       if (editingIndex == null) {
         if (!newTag) return;
         tt.outbounds.push(outbound as never);
       } else {
-        const oldTag = tt.outbounds[editingIndex]?.tag;
         tt.outbounds[editingIndex] = outbound as never;
         if (oldTag && newTag && oldTag !== newTag) {
           propagateOutboundTagRename(tt, oldTag, newTag);
         }
       }
     });
+    if (
+      onSetOutboundLimit &&
+      newTag &&
+      (totalBytes !== editingInitialTotal || (oldTag && oldTag !== newTag))
+    ) {
+      void onSetOutboundLimit({
+        tag: newTag,
+        oldTag: oldTag && oldTag !== newTag ? oldTag : undefined,
+        total: totalBytes,
+      });
+    }
     setModalOpen(false);
+  }
+
+  function handleToggleEnable(tag: string, enabled: boolean) {
+    if (!tag || !onSetOutboundLimit) return;
+    void onSetOutboundLimit({ tag, enabled });
+  }
+
+  function openLimitModal(tag: string, currentTotal: number) {
+    if (!tag) return;
+    setLimitModal({ open: true, tag, totalBytes: currentTotal > 0 ? currentTotal : 0, saving: false });
+  }
+
+  async function saveLimitModal() {
+    if (!limitModal.tag || !onSetOutboundLimit) return;
+    setLimitModal((prev) => ({ ...prev, saving: true }));
+    try {
+      const ok = await onSetOutboundLimit({
+        tag: limitModal.tag,
+        total: limitModal.totalBytes,
+      });
+      if (ok) {
+        setLimitModal((prev) => ({ ...prev, open: false, saving: false }));
+      } else {
+        setLimitModal((prev) => ({ ...prev, saving: false }));
+      }
+    } catch {
+      setLimitModal((prev) => ({ ...prev, saving: false }));
+    }
   }
 
   function confirmDelete(idx: number) {
@@ -544,6 +603,8 @@ export default function OutboundsTab({
     moveDown,
     confirmDelete,
     onResetTraffic,
+    onToggleEnable: handleToggleEnable,
+    onOpenLimitModal: openLimitModal,
     onTest,
   });
 
@@ -632,6 +693,8 @@ export default function OutboundsTab({
             setFirst={setFirst}
             openEdit={openEdit}
             onResetTraffic={onResetTraffic}
+            onToggleEnable={handleToggleEnable}
+            onOpenLimitModal={openLimitModal}
             confirmDelete={confirmDelete}
             onTest={onTest}
           />
@@ -656,11 +719,49 @@ export default function OutboundsTab({
         <OutboundFormModal
           open={modalOpen}
           outbound={editingOutbound}
+          initialTotal={editingInitialTotal}
           existingTags={existingTags}
           dialerProxyTags={dialerProxyTags}
           onClose={() => setModalOpen(false)}
           onConfirm={onConfirm}
         />
+        <Modal
+          open={limitModal.open}
+          title={`${t('pages.xray.outbound.setTotalTraffic')} — ${limitModal.tag}`}
+          okText={t('confirm')}
+          cancelText={t('cancel')}
+          confirmLoading={limitModal.saving}
+          onOk={saveLimitModal}
+          onCancel={() => setLimitModal((prev) => ({ ...prev, open: false }))}
+          destroyOnHidden
+        >
+          <Form layout="vertical">
+            <Form.Item
+              label={t('pages.xray.outbound.totalTraffic')}
+              htmlFor={`${uid}-quickLimit`}
+              extra={t('pages.xray.outbound.totalTrafficHint')}
+            >
+              <InputNumber
+                id={`${uid}-quickLimit`}
+                style={{ width: '100%' }}
+                min={0}
+                step={1}
+                value={
+                  limitModal.totalBytes
+                    ? Math.round((limitModal.totalBytes / SizeFormatter.ONE_GB) * 100) / 100
+                    : 0
+                }
+                onChange={(v) => {
+                  const bytes = NumberFormatter.toFixed(
+                    (Number(v) || 0) * SizeFormatter.ONE_GB,
+                    0,
+                  );
+                  setLimitModal((prev) => ({ ...prev, totalBytes: bytes }));
+                }}
+              />
+            </Form.Item>
+          </Form>
+        </Modal>
         <PromptModal
           open={importOpen}
           onClose={() => setImportOpen(false)}
@@ -687,6 +788,8 @@ export default function OutboundsTab({
             subscriptionTestStates={subscriptionTestStates}
             testMode={testMode}
             isMobile={isMobile}
+            onToggleEnable={handleToggleEnable}
+            onOpenLimitModal={openLimitModal}
             onTestSubscription={onTestSubscription}
           />
         )}

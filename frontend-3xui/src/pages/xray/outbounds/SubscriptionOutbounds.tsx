@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Table, Tag, Tooltip } from 'antd';
-import { ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
+import { Button, Space, Switch, Table, Tag, Tooltip } from 'antd';
+import { DashboardOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 import { SizeFormatter } from '@/utils';
@@ -16,6 +16,7 @@ import type { OutboundRow } from './outbounds-tab-types';
 import TestResultPopover from './TestResultPopover';
 import {
   effectiveTestMode,
+  isOutboundOverQuota,
   isTesting,
   isUntestable,
   outboundAddresses,
@@ -31,6 +32,8 @@ interface SubscriptionOutboundsProps {
   subscriptionTestStates: Record<string, OutboundTestState>;
   testMode: OutboundTestMode;
   isMobile: boolean;
+  onToggleEnable: (tag: string, enabled: boolean) => void;
+  onOpenLimitModal: (tag: string, currentTotal: number) => void;
   onTestSubscription: (outbound: Record<string, unknown>, mode: string) => void;
 }
 
@@ -43,6 +46,8 @@ export default function SubscriptionOutbounds({
   subscriptionTestStates,
   testMode,
   isMobile,
+  onToggleEnable,
+  onOpenLimitModal,
   onTestSubscription,
 }: SubscriptionOutboundsProps) {
   const { t } = useTranslation();
@@ -55,26 +60,30 @@ export default function SubscriptionOutbounds({
 
   if (rows.length === 0) return null;
 
-  const identityCell = (record: OutboundRow) => (
-    <div className="identity-cell">
-      <Tooltip title={record.tag}>
-        <span className="tag-name">{record.tag || '—'}</span>
-      </Tooltip>
-      <div className="protocol-line">
-        <Tag color="green">{record.protocol}</Tag>
-        {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(
-          record.protocol as never,
-        ) && (
-          <>
-            <Tag>{record.streamSettings?.network}</Tag>
-            {showSecurity(record.streamSettings?.security) && (
-              <Tag color="purple">{record.streamSettings?.security}</Tag>
-            )}
-          </>
-        )}
+  const identityCell = (record: OutboundRow) => {
+    const tr = trafficFor(outboundsTraffic, record);
+    return (
+      <div className={`identity-cell${tr.enabled ? '' : ' outbound-disabled'}`}>
+        <Tooltip title={record.tag}>
+          <span className="tag-name">{record.tag || '—'}</span>
+        </Tooltip>
+        <div className="protocol-line">
+          {!tr.enabled && <Tag color="default">{t('disabled')}</Tag>}
+          <Tag color="green">{record.protocol}</Tag>
+          {[Protocols.VMess, Protocols.VLESS, Protocols.Trojan, Protocols.Shadowsocks].includes(
+            record.protocol as never,
+          ) && (
+            <>
+              <Tag>{record.streamSettings?.network}</Tag>
+              {showSecurity(record.streamSettings?.security) && (
+                <Tag color="purple">{record.streamSettings?.security}</Tag>
+              )}
+            </>
+          )}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   const addressCell = (record: OutboundRow) => {
     const addrs = outboundAddresses(record);
@@ -95,12 +104,38 @@ export default function SubscriptionOutbounds({
 
   const trafficCell = (record: OutboundRow) => {
     const tr = trafficFor(outboundsTraffic, record);
+    const over = isOutboundOverQuota(tr);
     return (
-      <>
-        <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
-        <span className="traffic-sep" />
-        <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
-      </>
+      <div className="traffic-stack">
+        <div>
+          <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
+          <span className="traffic-sep" />
+          <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
+        </div>
+        {tr.total > 0 && (
+          <span className={`traffic-limit${over ? ' is-over' : ''}`}>
+            {t('pages.xray.outbound.trafficLimitShort', {
+              limit: SizeFormatter.sizeFormat(tr.total),
+            })}
+          </span>
+        )}
+      </div>
+    );
+  };
+
+  const limitButton = (record: OutboundRow) => {
+    const tr = trafficFor(outboundsTraffic, record);
+    return (
+      <Tooltip title={t('pages.xray.outbound.setTotalTraffic')}>
+        <Button
+          aria-label={t('pages.xray.outbound.setTotalTraffic')}
+          shape="circle"
+          size="small"
+          disabled={!record.tag}
+          icon={<DashboardOutlined aria-hidden />}
+          onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
+        />
+      </Tooltip>
     );
   };
 
@@ -147,22 +182,38 @@ export default function SubscriptionOutbounds({
     return (
       <div className="subscription-outbounds" style={{ marginTop: 16 }}>
         {header}
-        {rows.map((record, index) => (
-          <div key={record.key} className="outbound-card">
-            <div className="card-head">
-              <div className="card-identity">
-                <span className="card-num">{index + 1}</span>
-                {identityCell(record)}
+        {rows.map((record, index) => {
+          const tr = trafficFor(outboundsTraffic, record);
+          return (
+            <div
+              key={record.key}
+              className={`outbound-card${tr.enabled ? '' : ' outbound-disabled'}`}
+            >
+              <div className="card-head">
+                <div className="card-identity">
+                  <span className="card-num">{index + 1}</span>
+                  {identityCell(record)}
+                </div>
+                <Space size="small">
+                  <Switch
+                    size="small"
+                    aria-label={t('enable')}
+                    checked={tr.enabled}
+                    disabled={!record.tag}
+                    onChange={(checked) => onToggleEnable(record.tag || '', checked)}
+                  />
+                  {limitButton(record)}
+                  {testButton(record)}
+                </Space>
               </div>
-              {testButton(record)}
+              {outboundAddresses(record).length > 0 && addressCell(record)}
+              <div className="card-foot">
+                {trafficCell(record)}
+                <span className="card-test">{latencyCell(record)}</span>
+              </div>
             </div>
-            {outboundAddresses(record).length > 0 && addressCell(record)}
-            <div className="card-foot">
-              {trafficCell(record)}
-              <span className="card-test">{latencyCell(record)}</span>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
@@ -174,6 +225,24 @@ export default function SubscriptionOutbounds({
       align: 'center',
       width: 60,
       render: (_v, _record, index) => <span className="row-index">{index + 1}</span>,
+    },
+    {
+      title: t('enable'),
+      key: 'enabled',
+      align: 'center',
+      width: 72,
+      render: (_v, record) => {
+        const tr = trafficFor(outboundsTraffic, record);
+        return (
+          <Switch
+            size="small"
+            aria-label={t('enable')}
+            checked={tr.enabled}
+            disabled={!record.tag}
+            onChange={(checked) => onToggleEnable(record.tag || '', checked)}
+          />
+        );
+      },
     },
     {
       title: t('pages.xray.outbound.tag'),
@@ -205,8 +274,13 @@ export default function SubscriptionOutbounds({
       title: t('check'),
       key: 'test',
       align: 'center',
-      width: 80,
-      render: (_v, record) => testButton(record),
+      width: 110,
+      render: (_v, record) => (
+        <Space size="small">
+          {limitButton(record)}
+          {testButton(record)}
+        </Space>
+      ),
     },
   ];
 

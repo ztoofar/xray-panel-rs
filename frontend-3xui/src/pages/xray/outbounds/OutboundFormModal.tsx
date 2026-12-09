@@ -5,7 +5,7 @@ import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { FinalMaskField, SniffingField } from '@/lib/xray/forms/fields';
 import { FormField, rhfZodValidate } from '@/components/form/rhf';
 import { JsonEditor } from '@/components/form';
-import { Wireguard } from '@/utils';
+import { NumberFormatter, SizeFormatter, Wireguard } from '@/utils';
 import { formValuesToWirePayload, rawOutboundToFormValues } from '@/lib/xray/outbound-form-adapter';
 import { parseOutboundLink } from '@/lib/xray/outbound-link-parser';
 import XDriveForm from '@/lib/xray/forms/transport/XDriveForm';
@@ -70,15 +70,17 @@ type StreamValue = OutboundFormValues['streamSettings'];
 interface OutboundFormModalProps {
   open: boolean;
   outbound: Record<string, unknown> | null;
+  initialTotal?: number;
   existingTags: string[];
   dialerProxyTags?: string[];
   onClose: () => void;
-  onConfirm: (outbound: Record<string, unknown>) => void;
+  onConfirm: (outbound: Record<string, unknown>, totalBytes: number) => void;
 }
 
 export default function OutboundFormModal({
   open,
   outbound: outboundProp,
+  initialTotal = 0,
   existingTags,
   dialerProxyTags,
   onClose,
@@ -92,6 +94,7 @@ export default function OutboundFormModal({
   const [jsonText, setJsonText] = useState('');
   const [jsonDirty, setJsonDirty] = useState(false);
   const [linkInput, setLinkInput] = useState('');
+  const [totalBytes, setTotalBytes] = useState(0);
 
   const isEdit = outboundProp != null;
   const title = isEdit
@@ -156,7 +159,8 @@ export default function OutboundFormModal({
     setActiveKey('1');
     setJsonText(JSON.stringify(formValuesToWirePayload(initial), null, 2));
     setJsonDirty(false);
-  }, [open, outboundProp, methods]);
+    setTotalBytes(initialTotal > 0 ? initialTotal : 0);
+  }, [open, outboundProp, initialTotal, methods]);
 
   useEffect(() => {
     if (!streamAllowed) return;
@@ -366,7 +370,7 @@ export default function OutboundFormModal({
       messageApi.error('Tag already used by another outbound');
       return;
     }
-    onConfirm(formValuesToWirePayload(values));
+    onConfirm(formValuesToWirePayload(values), totalBytes);
   }
 
   return (
@@ -448,6 +452,30 @@ export default function OutboundFormModal({
                       <FormField label={t('pages.xray.outbound.sendThrough')} name="sendThrough">
                         <Input placeholder={t('pages.xray.outboundForm.localIpPlaceholder')} />
                       </FormField>
+
+                      <Form.Item
+                        label={t('pages.xray.outbound.totalTraffic')}
+                        htmlFor={`${uid}-totalFlow`}
+                        tooltip={t('pages.xray.outbound.totalTrafficHint')}
+                      >
+                        <InputNumber
+                          id={`${uid}-totalFlow`}
+                          value={
+                            totalBytes
+                              ? Math.round((totalBytes / SizeFormatter.ONE_GB) * 100) / 100
+                              : 0
+                          }
+                          min={0}
+                          step={1}
+                          onChange={(v) => {
+                            const bytes = NumberFormatter.toFixed(
+                              (Number(v) || 0) * SizeFormatter.ONE_GB,
+                              0,
+                            );
+                            setTotalBytes(bytes);
+                          }}
+                        />
+                      </Form.Item>
 
                       {/* Freedom's own card owns the strategy — the core migrates this
                           root key into the same sockopt value, so two knobs would race. */}

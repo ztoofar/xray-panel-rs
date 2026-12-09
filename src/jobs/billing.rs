@@ -17,7 +17,7 @@ use crate::{
         client_traffic::{ClientSamples, LegacySample},
         models::{Client, Inbound},
     },
-    memtrace, service,
+    memtrace, notify, service,
     state::{AppState, TrafficPoint},
     traffic::counter_delta,
 };
@@ -328,14 +328,25 @@ pub(super) async fn apply_billing(
     )
     .await?;
 
-    if traffic_dirty {
-        update_outbound_traffic(state, &sample.outbound_up, &sample.outbound_down).await?;
+    let disabled_outbounds = update_and_enforce_outbounds(
+        state,
+        traffic_dirty,
+        &sample.outbound_up,
+        &sample.outbound_down,
+    )
+    .await?;
+    if !disabled_outbounds.is_empty() {
+        need_restart = true;
     }
 
     if need_restart {
         if let Err(err) = service::apply(state).await {
             tracing::warn!(error = %err, "apply after enforcement failed");
         }
+    }
+
+    if !disabled_outbounds.is_empty() {
+        notify::spawn_outbound_quota_disabled(state.clone(), disabled_outbounds);
     }
 
     record_history(state, now).await?;
@@ -421,34 +432,75 @@ pub(super) async fn reset_inbound_traffic(
     Ok(())
 }
 
-pub(super) async fn update_outbound_traffic(
+pub(super) async fn update_and_enforce_outbounds(
     state: &AppState,
+    traffic_dirty: bool,
     up: &HashMap<String, i64>,
     down: &HashMap<String, i64>,
-) -> anyhow::Result<()> {
-    let rows = db::outbounds::list_traffic(&state.db).await?;
-    let mut known: HashMap<String, (i64, i64)> = rows
-        .into_iter()
-        .map(|row| (row.tag, (row.last_up, row.last_down)))
-        .collect();
-    let tags: HashSet<String> = up.keys().chain(down.keys()).cloned().collect();
+) -> anyhow::Result<Vec<notify::OutboundQuotaDisable>> {
+    enforce_outbound_traffic(&state.db, traffic_dirty, up, down).await
+}
 
-    for tag in tags {
-        let (last_up, last_down) = known.remove(&tag).unwrap_or((0, 0));
-        let (delta_up, delta_down, next_up, next_down) = direction_deltas(
-            up.get(&tag).copied(),
-            down.get(&tag).copied(),
-            last_up,
-            last_down,
-        );
-        if delta_up > 0 || delta_down > 0 || next_up != last_up || next_down != last_down {
-            db::outbounds::upsert_traffic(
-                &state.db, &tag, delta_up, delta_down, next_up, next_down,
-            )
-            .await?;
+pub(super) async fn enforce_outbound_traffic(
+    db: &sqlx::SqlitePool,
+    traffic_dirty: bool,
+    up: &HashMap<String, i64>,
+    down: &HashMap<String, i64>,
+) -> anyhow::Result<Vec<notify::OutboundQuotaDisable>> {
+    let rows = db::outbounds::list_traffic(db).await?;
+    let mut known: HashMap<String, db::models::OutboundTraffic> =
+        rows.into_iter().map(|row| (row.tag.clone(), row)).collect();
+
+    if traffic_dirty {
+        let tags: HashSet<String> = up.keys().chain(down.keys()).cloned().collect();
+        for tag in tags {
+            let (last_up, last_down) = known
+                .get(&tag)
+                .map(|row| (row.last_up, row.last_down))
+                .unwrap_or((0, 0));
+            let (delta_up, delta_down, next_up, next_down) = direction_deltas(
+                up.get(&tag).copied(),
+                down.get(&tag).copied(),
+                last_up,
+                last_down,
+            );
+            if delta_up > 0 || delta_down > 0 || next_up != last_up || next_down != last_down {
+                db::outbounds::upsert_traffic(db, &tag, delta_up, delta_down, next_up, next_down)
+                    .await?;
+                if let Some(row) = known.get_mut(&tag) {
+                    row.up += delta_up;
+                    row.down += delta_down;
+                    row.last_up = next_up;
+                    row.last_down = next_down;
+                }
+            }
         }
     }
-    Ok(())
+
+    let mut disabled = Vec::new();
+    let mut tags: Vec<String> = known.keys().cloned().collect();
+    tags.sort();
+    for tag in tags {
+        let row = &known[&tag];
+        let over_quota = row.total > 0 && (row.up >= row.total || row.down >= row.total);
+        if row.enabled && over_quota {
+            db::outbounds::set_enable(db, &row.tag, false).await?;
+            tracing::info!(
+                tag = %row.tag,
+                up = row.up,
+                down = row.down,
+                total = row.total,
+                "outbound disabled after reaching traffic limit"
+            );
+            disabled.push(notify::OutboundQuotaDisable {
+                tag: row.tag.clone(),
+                up: row.up,
+                down: row.down,
+                total: row.total,
+            });
+        }
+    }
+    Ok(disabled)
 }
 
 // The UI/API write expiry as Unix milliseconds; older rows (native API) may

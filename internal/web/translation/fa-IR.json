@@ -2062,7 +2062,11 @@
         "server": "سرور",
         "city": "شهر",
         "allCities": "همه شهرها",
-        "moveToTop": "انتقال به بالا"
+        "moveToTop": "انتقال به بالا",
+        "totalTraffic": "Total Traffic (GB)",
+        "totalTrafficHint": "0 means unlimited; disables the outbound and sends a notification when uplink or downlink reaches this limit",
+        "setTotalTraffic": "Set Traffic Limit",
+        "trafficLimitShort": "Limit {limit}"
       },
       "outboundSub": {
         "manage": "سابسکریپشن‌ها",
