@@ -2068,7 +2068,10 @@
         "setTotalTraffic": "Set Monthly Limit",
         "trafficLimitShort": "Monthly {limit}",
         "trafficHistory": "Traffic History",
-        "trafficMonth": "Month"
+        "trafficMonth": "Month",
+        "monthlyTotalColumn": "Monthly Limit",
+        "trafficUp": "Uplink",
+        "trafficDown": "Downlink"
       },
       "outboundSub": {
         "manage": "Suscripciones",

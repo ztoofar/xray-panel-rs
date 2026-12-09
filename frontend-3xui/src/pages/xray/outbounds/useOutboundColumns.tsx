@@ -13,7 +13,6 @@ import {
   ArrowDownOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
-  DashboardOutlined,
   HistoryOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
@@ -48,7 +47,6 @@ interface OutboundColumnsParams {
   testMode: OutboundTestMode;
   rows: OutboundRow[];
   outboundsTraffic: OutboundTrafficRow[];
-  isHistoricalMonth?: boolean;
   outboundTestStates: Record<number, OutboundTestState>;
   openEdit: (idx: number) => void;
   setFirst: (idx: number) => void;
@@ -66,7 +64,6 @@ export function useOutboundColumns({
   testMode,
   rows,
   outboundsTraffic,
-  isHistoricalMonth = false,
   outboundTestStates,
   openEdit,
   setFirst,
@@ -136,20 +133,6 @@ export function useOutboundColumns({
                       ),
                       disabled: index === rows.length - 1,
                       onClick: () => moveDown(index),
-                    },
-                    {
-                      key: 'limit',
-                      label: (
-                        <>
-                          <DashboardOutlined aria-hidden />{' '}
-                          {t('pages.xray.outbound.setTotalTraffic')}
-                        </>
-                      ),
-                      onClick: () => {
-                        const row = rows[index];
-                        const tr = trafficFor(outboundsTraffic, row);
-                        onOpenLimitModal(row.tag || '', tr.total);
-                      },
                     },
                     {
                       key: 'history',
@@ -354,25 +337,39 @@ export function useOutboundColumns({
         title: t('pages.inbounds.traffic'),
         key: 'traffic',
         align: 'left',
-        width: 210,
+        width: 190,
         render: (_v, record) => {
           const tr = trafficFor(outboundsTraffic, record);
-          const over = !isHistoricalMonth && isOutboundOverQuota(tr);
           return (
-            <div className="traffic-stack">
-              <div>
-                <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
-                <span className="traffic-sep" />
-                <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
-              </div>
-              {tr.total > 0 && (
-                <span className={`traffic-limit${over ? ' is-over' : ''}`}>
-                  {t('pages.xray.outbound.trafficLimitShort', {
-                    limit: SizeFormatter.sizeFormat(tr.total),
-                  })}
-                </span>
-              )}
-            </div>
+            <>
+              <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
+              <span className="traffic-sep" />
+              <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
+            </>
+          );
+        },
+      },
+      {
+        title: t('pages.xray.outbound.monthlyTotalColumn'),
+        key: 'monthlyTotal',
+        align: 'left',
+        width: 130,
+        render: (_v, record) => {
+          const tr = trafficFor(outboundsTraffic, record);
+          const over = isOutboundOverQuota(tr);
+          const label = tr.total > 0 ? SizeFormatter.sizeFormat(tr.total) : t('unlimited');
+          return (
+            <Tooltip title={t('pages.xray.outbound.setTotalTraffic')}>
+              <Button
+                type="link"
+                size="small"
+                disabled={!record.tag}
+                className={`traffic-limit-btn${over ? ' is-over' : ''}`}
+                onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
+              >
+                {label} <EditOutlined aria-hidden />
+              </Button>
+            </Tooltip>
           );
         },
       },
@@ -415,15 +412,6 @@ export function useOutboundColumns({
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      t,
-      i18n.language,
-      testMode,
-      rows,
-      outboundTestStates,
-      outboundsTraffic,
-      isHistoricalMonth,
-      showEgressIp,
-    ],
+    [t, i18n.language, testMode, rows, outboundTestStates, outboundsTraffic, showEgressIp],
   );
 }

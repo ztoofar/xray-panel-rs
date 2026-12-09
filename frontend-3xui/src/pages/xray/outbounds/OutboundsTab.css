@@ -240,6 +240,17 @@
   font-weight: 500;
 }
 
+.traffic-limit-btn {
+  padding: 0 4px;
+  height: 22px;
+  font-size: 12px;
+}
+
+.traffic-limit-btn.is-over {
+  color: var(--ant-color-error);
+  font-weight: 500;
+}
+
 .outbound-disabled {
   opacity: 0.55;
 }

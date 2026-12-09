@@ -2107,7 +2107,10 @@
         "setTotalTraffic": "设置月度总流量",
         "trafficLimitShort": "月限额 {limit}",
         "trafficHistory": "历史流量",
-        "trafficMonth": "月份"
+        "trafficMonth": "月份",
+        "monthlyTotalColumn": "月度总流量",
+        "trafficUp": "上行",
+        "trafficDown": "下行"
       },
       "outboundSub": {
         "manage": "订阅",

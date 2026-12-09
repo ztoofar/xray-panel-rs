@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Space, Switch, Table, Tag, Tooltip } from 'antd';
-import { DashboardOutlined, HistoryOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
+import { EditOutlined, HistoryOutlined, ThunderboltOutlined, LoadingOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 
 import { SizeFormatter } from '@/utils';
@@ -29,7 +29,6 @@ import {
 interface SubscriptionOutboundsProps {
   subscriptionOutbounds: unknown[];
   outboundsTraffic: OutboundTrafficRow[];
-  isHistoricalMonth?: boolean;
   subscriptionTestStates: Record<string, OutboundTestState>;
   testMode: OutboundTestMode;
   isMobile: boolean;
@@ -45,7 +44,6 @@ interface SubscriptionOutboundsProps {
 export default function SubscriptionOutbounds({
   subscriptionOutbounds,
   outboundsTraffic,
-  isHistoricalMonth = false,
   subscriptionTestStates,
   testMode,
   isMobile,
@@ -108,37 +106,31 @@ export default function SubscriptionOutbounds({
 
   const trafficCell = (record: OutboundRow) => {
     const tr = trafficFor(outboundsTraffic, record);
-    const over = !isHistoricalMonth && isOutboundOverQuota(tr);
     return (
-      <div className="traffic-stack">
-        <div>
-          <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
-          <span className="traffic-sep" />
-          <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
-        </div>
-        {tr.total > 0 && (
-          <span className={`traffic-limit${over ? ' is-over' : ''}`}>
-            {t('pages.xray.outbound.trafficLimitShort', {
-              limit: SizeFormatter.sizeFormat(tr.total),
-            })}
-          </span>
-        )}
-      </div>
+      <>
+        <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
+        <span className="traffic-sep" />
+        <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
+      </>
     );
   };
 
-  const limitButton = (record: OutboundRow) => {
+  const monthlyTotalCell = (record: OutboundRow, withLabel = false) => {
     const tr = trafficFor(outboundsTraffic, record);
+    const over = isOutboundOverQuota(tr);
+    const label = tr.total > 0 ? SizeFormatter.sizeFormat(tr.total) : t('unlimited');
     return (
       <Tooltip title={t('pages.xray.outbound.setTotalTraffic')}>
         <Button
-          aria-label={t('pages.xray.outbound.setTotalTraffic')}
-          shape="circle"
+          type="link"
           size="small"
           disabled={!record.tag}
-          icon={<DashboardOutlined aria-hidden />}
+          className={`traffic-limit-btn${over ? ' is-over' : ''}`}
           onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
-        />
+        >
+          {withLabel ? `${t('pages.xray.outbound.monthlyTotalColumn')}: ${label}` : label}{' '}
+          <EditOutlined aria-hidden />
+        </Button>
       </Tooltip>
     );
   };
@@ -219,7 +211,6 @@ export default function SubscriptionOutbounds({
                     disabled={!record.tag}
                     onChange={(checked) => onToggleEnable(record.tag || '', checked)}
                   />
-                  {limitButton(record)}
                   {historyButton(record)}
                   {testButton(record)}
                 </Space>
@@ -227,6 +218,7 @@ export default function SubscriptionOutbounds({
               {outboundAddresses(record).length > 0 && addressCell(record)}
               <div className="card-foot">
                 {trafficCell(record)}
+                {monthlyTotalCell(record, true)}
                 <span className="card-test">{latencyCell(record)}</span>
               </div>
             </div>
@@ -278,8 +270,15 @@ export default function SubscriptionOutbounds({
       title: t('pages.inbounds.traffic'),
       key: 'traffic',
       align: 'left',
-      width: 200,
+      width: 190,
       render: (_v, record) => trafficCell(record),
+    },
+    {
+      title: t('pages.xray.outbound.monthlyTotalColumn'),
+      key: 'monthlyTotal',
+      align: 'left',
+      width: 130,
+      render: (_v, record) => monthlyTotalCell(record),
     },
     {
       title: t('pages.nodes.latency'),
@@ -292,10 +291,9 @@ export default function SubscriptionOutbounds({
       title: t('check'),
       key: 'test',
       align: 'center',
-      width: 140,
+      width: 110,
       render: (_v, record) => (
         <Space size="small">
-          {limitButton(record)}
           {historyButton(record)}
           {testButton(record)}
         </Space>

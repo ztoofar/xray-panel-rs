@@ -86,10 +86,6 @@ export interface UseXraySettingResult {
   subscriptionOutbounds: unknown[];
   subscriptionOutboundTags: string[];
   outboundsTraffic: OutboundTrafficRow[];
-  currentTrafficMonth: string;
-  selectedTrafficMonth: string;
-  availableTrafficMonths: string[];
-  setSelectedTrafficMonth: (month: string) => void;
   outboundTestStates: Record<number, OutboundTestState>;
   subscriptionTestStates: Record<string, OutboundTestState>;
   testingAll: boolean;
@@ -134,11 +130,8 @@ export async function fetchXrayConfig(): Promise<XrayConfigPayload> {
   return result.data;
 }
 
-async function fetchOutboundsTraffic(month?: string): Promise<OutboundTrafficRow[]> {
-  const url = month
-    ? `/panel/api/xray/getOutboundsTraffic?month=${encodeURIComponent(month)}`
-    : '/panel/api/xray/getOutboundsTraffic';
-  const msg = await HttpUtil.get(url, undefined, {
+async function fetchOutboundsTraffic(): Promise<OutboundTrafficRow[]> {
+  const msg = await HttpUtil.get('/panel/api/xray/getOutboundsTraffic', undefined, {
     silent: true,
   });
   if (!msg?.success) throw new Error(msg?.msg || 'Failed to fetch outbounds traffic');
@@ -146,33 +139,8 @@ async function fetchOutboundsTraffic(month?: string): Promise<OutboundTrafficRow
   return Array.isArray(validated.obj) ? validated.obj : [];
 }
 
-interface OutboundTrafficMonthsPayload {
-  currentMonth?: string;
-  months?: string[];
-}
-
-async function fetchOutboundTrafficMonths(): Promise<{
-  currentMonth: string;
-  months: string[];
-}> {
-  const msg = await HttpUtil.get<OutboundTrafficMonthsPayload>(
-    '/panel/api/xray/outboundTrafficMonths',
-    undefined,
-    { silent: true },
-  );
-  if (!msg?.success || !msg.obj) {
-    return { currentMonth: '', months: [] };
-  }
-  const currentMonth = typeof msg.obj.currentMonth === 'string' ? msg.obj.currentMonth : '';
-  const months = Array.isArray(msg.obj.months)
-    ? msg.obj.months.filter((m): m is string => typeof m === 'string' && m.length > 0)
-    : [];
-  return { currentMonth, months };
-}
-
 export function useXraySetting(): UseXraySettingResult {
   const queryClient = useQueryClient();
-  const [selectedTrafficMonth, setSelectedTrafficMonth] = useState('');
 
   const configQuery = useQuery({
     queryKey: keys.xray.config(),
@@ -180,28 +148,9 @@ export function useXraySetting(): UseXraySettingResult {
     staleTime: Infinity,
   });
 
-  const monthsQuery = useQuery({
-    queryKey: keys.xray.outboundTrafficMonths(),
-    queryFn: fetchOutboundTrafficMonths,
-    staleTime: Infinity,
-  });
-
-  const currentTrafficMonth = monthsQuery.data?.currentMonth ?? '';
-  const availableTrafficMonths = useMemo(
-    () => monthsQuery.data?.months ?? [],
-    [monthsQuery.data?.months],
-  );
-  const activeTrafficMonth = selectedTrafficMonth || currentTrafficMonth;
-  const isHistoricalMonth =
-    Boolean(activeTrafficMonth) &&
-    Boolean(currentTrafficMonth) &&
-    activeTrafficMonth !== currentTrafficMonth;
-
   const trafficQuery = useQuery({
-    queryKey: isHistoricalMonth
-      ? keys.xray.outboundsTrafficByMonth(activeTrafficMonth)
-      : keys.xray.outboundsTraffic(),
-    queryFn: () => fetchOutboundsTraffic(isHistoricalMonth ? activeTrafficMonth : undefined),
+    queryKey: keys.xray.outboundsTraffic(),
+    queryFn: fetchOutboundsTraffic,
     staleTime: Infinity,
   });
 
@@ -307,7 +256,6 @@ export function useXraySetting(): UseXraySettingResult {
 
   const fetchOutboundsTrafficCb = useCallback(async () => {
     await queryClient.invalidateQueries({ queryKey: keys.xray.outboundsTraffic() });
-    await queryClient.invalidateQueries({ queryKey: keys.xray.outboundTrafficMonths() });
   }, [queryClient]);
 
   const saveMut = useMutation({
@@ -595,10 +543,6 @@ export function useXraySetting(): UseXraySettingResult {
       subscriptionOutbounds,
       subscriptionOutboundTags,
       outboundsTraffic,
-      currentTrafficMonth,
-      selectedTrafficMonth: activeTrafficMonth,
-      availableTrafficMonths,
-      setSelectedTrafficMonth,
       outboundTestStates,
       subscriptionTestStates,
       testingAll,
@@ -628,9 +572,6 @@ export function useXraySetting(): UseXraySettingResult {
       subscriptionOutbounds,
       subscriptionOutboundTags,
       outboundsTraffic,
-      currentTrafficMonth,
-      activeTrafficMonth,
-      availableTrafficMonths,
       outboundTestStates,
       subscriptionTestStates,
       testingAll,

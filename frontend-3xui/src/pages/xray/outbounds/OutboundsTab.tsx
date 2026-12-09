@@ -11,7 +11,6 @@ import {
   Popconfirm,
   Radio,
   Row,
-  Select,
   Space,
   Switch,
   Table,
@@ -99,10 +98,6 @@ interface OutboundsTabProps {
   templateSettings: XraySettingsValue | null;
   setTemplateSettings: SetTemplate;
   outboundsTraffic: OutboundTrafficRow[];
-  currentTrafficMonth?: string;
-  selectedTrafficMonth?: string;
-  availableTrafficMonths?: string[];
-  onChangeTrafficMonth?: (month: string) => void;
   outboundTestStates: Record<number, OutboundTestState>;
   subscriptionTestStates: Record<string, OutboundTestState>;
   testingAll: boolean;
@@ -122,10 +117,6 @@ export default function OutboundsTab({
   templateSettings,
   setTemplateSettings,
   outboundsTraffic,
-  currentTrafficMonth = '',
-  selectedTrafficMonth = '',
-  availableTrafficMonths = [],
-  onChangeTrafficMonth,
   outboundTestStates,
   subscriptionTestStates,
   testingAll,
@@ -163,26 +154,6 @@ export default function OutboundsTab({
     currentMonth: string;
     months: OutboundMonthlyEntry[];
   }>({ open: false, tag: '', loading: false, currentMonth: '', months: [] });
-
-  const isHistoricalMonth =
-    Boolean(selectedTrafficMonth) &&
-    Boolean(currentTrafficMonth) &&
-    selectedTrafficMonth !== currentTrafficMonth;
-  const monthOptions = useMemo(() => {
-    const list =
-      availableTrafficMonths.length > 0
-        ? availableTrafficMonths
-        : currentTrafficMonth
-          ? [currentTrafficMonth]
-          : [];
-    return list.map((month) => ({
-      value: month,
-      label:
-        month === currentTrafficMonth
-          ? `${month} (${t('pages.clients.trafficCurrentMonth')})`
-          : month,
-    }));
-  }, [availableTrafficMonths, currentTrafficMonth, t]);
 
   // Subscription manager (CRUD + reorder + refresh + preview)
   const [subDrawerOpen, setSubDrawerOpen] = useState(false);
@@ -329,7 +300,7 @@ export default function OutboundsTab({
 
   async function openHistoryModal(tag: string) {
     if (!tag) return;
-    setHistoryModal({ open: true, tag, loading: true, currentMonth: currentTrafficMonth, months: [] });
+    setHistoryModal({ open: true, tag, loading: true, currentMonth: '', months: [] });
     try {
       const msg = await HttpUtil.post<OutboundMonthlyPayload>(
         '/panel/api/xray/outboundTrafficMonthly',
@@ -341,7 +312,7 @@ export default function OutboundsTab({
           open: true,
           tag,
           loading: false,
-          currentMonth: msg.obj.currentMonth || currentTrafficMonth,
+          currentMonth: msg.obj.currentMonth || '',
           months: msg.obj.months,
         });
       } else {
@@ -670,7 +641,6 @@ export default function OutboundsTab({
     testMode,
     rows,
     outboundsTraffic,
-    isHistoricalMonth,
     outboundTestStates,
     openEdit,
     setFirst,
@@ -724,16 +694,6 @@ export default function OutboundsTab({
           </Col>
           <Col xs={24} sm={12} className="toolbar-right">
             <Space size="small" wrap>
-              {monthOptions.length > 0 && onChangeTrafficMonth && (
-                <Select
-                  size="small"
-                  aria-label={t('pages.xray.outbound.trafficHistory')}
-                  value={selectedTrafficMonth || currentTrafficMonth || undefined}
-                  options={monthOptions}
-                  onChange={onChangeTrafficMonth}
-                  style={{ minWidth: 132 }}
-                />
-              )}
               <Tooltip title={t('pages.xray.outbound.testModeTooltip')}>
                 <Radio.Group
                   value={testMode}
@@ -775,7 +735,6 @@ export default function OutboundsTab({
             rows={rows}
             testMode={testMode}
             outboundsTraffic={outboundsTraffic}
-            isHistoricalMonth={isHistoricalMonth}
             outboundTestStates={outboundTestStates}
             setFirst={setFirst}
             openEdit={openEdit}
@@ -853,6 +812,7 @@ export default function OutboundsTab({
         <Modal
           open={historyModal.open}
           title={`${t('pages.xray.outbound.trafficHistory')} — ${historyModal.tag}`}
+          width={isMobile ? '100%' : 580}
           footer={null}
           onCancel={() => setHistoryModal((prev) => ({ ...prev, open: false }))}
           destroyOnHidden
@@ -863,41 +823,54 @@ export default function OutboundsTab({
             dataSource={historyModal.months}
             rowKey={(entry) => entry.month}
             pagination={false}
+            scroll={{ x: 'max-content' }}
             columns={[
               {
                 title: t('pages.xray.outbound.trafficMonth'),
                 dataIndex: 'month',
                 key: 'month',
-                render: (month: string) =>
-                  month === historyModal.currentMonth ? (
-                    <Space size={4}>
-                      <span>{month}</span>
-                      <Tag color="blue">{t('pages.clients.trafficCurrentMonth')}</Tag>
-                    </Space>
-                  ) : (
-                    month
-                  ),
-              },
-              {
-                title: t('pages.inbounds.upload'),
-                dataIndex: 'up',
-                key: 'up',
-                render: (val: number) => (
-                  <span className="traffic-up">↑ {SizeFormatter.sizeFormat(val)}</span>
+                render: (month: string) => (
+                  <Space size={6} style={{ whiteSpace: 'nowrap' }}>
+                    <span>{month}</span>
+                    {month === historyModal.currentMonth && (
+                      <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+                        {t('pages.clients.trafficCurrentMonth')}
+                      </Tag>
+                    )}
+                  </Space>
                 ),
               },
               {
-                title: t('pages.inbounds.download'),
+                title: t('pages.xray.outbound.trafficUp'),
+                dataIndex: 'up',
+                key: 'up',
+                align: 'right',
+                render: (val: number) => (
+                  <span className="traffic-up" style={{ whiteSpace: 'nowrap' }}>
+                    ↑ {SizeFormatter.sizeFormat(val)}
+                  </span>
+                ),
+              },
+              {
+                title: t('pages.xray.outbound.trafficDown'),
                 dataIndex: 'down',
                 key: 'down',
+                align: 'right',
                 render: (val: number) => (
-                  <span className="traffic-down">↓ {SizeFormatter.sizeFormat(val)}</span>
+                  <span className="traffic-down" style={{ whiteSpace: 'nowrap' }}>
+                    ↓ {SizeFormatter.sizeFormat(val)}
+                  </span>
                 ),
               },
               {
                 title: t('pages.clients.trafficTotal'),
                 key: 'total',
-                render: (_v, entry) => SizeFormatter.sizeFormat(entry.up + entry.down),
+                align: 'right',
+                render: (_v, entry) => (
+                  <span style={{ whiteSpace: 'nowrap' }}>
+                    {SizeFormatter.sizeFormat(entry.up + entry.down)}
+                  </span>
+                ),
               },
             ]}
           />
@@ -925,7 +898,6 @@ export default function OutboundsTab({
           <SubscriptionOutbounds
             subscriptionOutbounds={subscriptionOutbounds}
             outboundsTraffic={outboundsTraffic}
-            isHistoricalMonth={isHistoricalMonth}
             subscriptionTestStates={subscriptionTestStates}
             testMode={testMode}
             isMobile={isMobile}

@@ -12,7 +12,6 @@ import {
   ExportOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
-  DashboardOutlined,
   HistoryOutlined,
 } from '@ant-design/icons';
 
@@ -44,7 +43,6 @@ interface OutboundCardListProps {
   rows: OutboundRow[];
   testMode: OutboundTestMode;
   outboundsTraffic: OutboundTrafficRow[];
-  isHistoricalMonth?: boolean;
   outboundTestStates: Record<number, OutboundTestState>;
   setFirst: (idx: number) => void;
   openEdit: (idx: number) => void;
@@ -60,7 +58,6 @@ export default function OutboundCardList({
   rows,
   testMode,
   outboundsTraffic,
-  isHistoricalMonth = false,
   outboundTestStates,
   setFirst,
   openEdit,
@@ -152,7 +149,7 @@ export default function OutboundCardList({
     <>
       {rows.map((record, index) => {
         const tr = trafficFor(outboundsTraffic, record);
-        const over = !isHistoricalMonth && isOutboundOverQuota(tr);
+        const over = isOutboundOverQuota(tr);
         return (
           <div
             key={record.key}
@@ -213,16 +210,6 @@ export default function OutboundCardList({
                         onClick: () => openEdit(index),
                       },
                       {
-                        key: 'limit',
-                        label: (
-                          <>
-                            <DashboardOutlined aria-hidden />{' '}
-                            {t('pages.xray.outbound.setTotalTraffic')}
-                          </>
-                        ),
-                        onClick: () => onOpenLimitModal(record.tag || '', tr.total),
-                      },
-                      {
                         key: 'history',
                         label: (
                           <>
@@ -274,20 +261,22 @@ export default function OutboundCardList({
             )}
             {renderEgress(record.key, String(record.key))}
             <div className="card-foot">
-              <div className="traffic-stack">
-                <div>
-                  <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
-                  <span className="traffic-sep" />
-                  <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
-                </div>
-                {tr.total > 0 && (
-                  <span className={`traffic-limit${over ? ' is-over' : ''}`}>
-                    {t('pages.xray.outbound.trafficLimitShort', {
-                      limit: SizeFormatter.sizeFormat(tr.total),
-                    })}
-                  </span>
-                )}
-              </div>
+              <span className="traffic-up">↑ {SizeFormatter.sizeFormat(tr.up)}</span>
+              <span className="traffic-sep" />
+              <span className="traffic-down">↓ {SizeFormatter.sizeFormat(tr.down)}</span>
+              <Tooltip title={t('pages.xray.outbound.setTotalTraffic')}>
+                <Button
+                  type="link"
+                  size="small"
+                  disabled={!record.tag}
+                  className={`traffic-limit-btn${over ? ' is-over' : ''}`}
+                  onClick={() => onOpenLimitModal(record.tag || '', tr.total)}
+                >
+                  {t('pages.xray.outbound.monthlyTotalColumn')}:{' '}
+                  {tr.total > 0 ? SizeFormatter.sizeFormat(tr.total) : t('unlimited')}{' '}
+                  <EditOutlined aria-hidden />
+                </Button>
+              </Tooltip>
               <span className="card-test">
                 {testResult(outboundTestStates, record.key) ? (
                   <TestResultPopover result={testResult(outboundTestStates, record.key)!} />
