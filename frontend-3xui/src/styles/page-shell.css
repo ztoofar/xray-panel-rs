@@ -7,9 +7,10 @@
 .groups-page,
 .api-docs-page,
 .sponsors-page {
-  --bg-page: #f8fafc;
+  --bg-page: #e8f4fb;
   --bg-card: #ffffff;
-  --scifi-glow: rgba(79, 70, 229, 0.05);
+  --scifi-glow: rgba(8, 145, 178, 0.10);
+  --scifi-grid: rgba(8, 145, 178, 0.055);
   min-height: 100vh;
   background: var(--bg-page);
 }
@@ -23,9 +24,10 @@
 .groups-page.is-dark,
 .api-docs-page.is-dark,
 .sponsors-page.is-dark {
-  --bg-page: #09090b;
-  --bg-card: #111114;
-  --scifi-glow: rgba(99, 102, 241, 0.085);
+  --bg-page: #050a12;
+  --bg-card: #0a1322;
+  --scifi-glow: rgba(34, 211, 238, 0.10);
+  --scifi-grid: rgba(56, 189, 248, 0.05);
 }
 
 .index-page.is-dark.is-ultra,
@@ -37,12 +39,14 @@
 .groups-page.is-dark.is-ultra,
 .api-docs-page.is-dark.is-ultra,
 .sponsors-page.is-dark.is-ultra {
-  --bg-page: #000000;
-  --bg-card: #08080a;
-  --scifi-glow: rgba(99, 102, 241, 0.055);
+  --bg-page: #02040a;
+  --bg-card: #060c16;
+  --scifi-glow: rgba(34, 211, 238, 0.07);
+  --scifi-grid: rgba(34, 211, 238, 0.035);
 }
 
-/* Subtle top ambient glow without technical grid noise. */
+/* Ambient sci-fi backdrop: one soft cyan bloom plus a faint technical grid.
+   Fixed attachment keeps the grid steady while the page scrolls. */
 .index-page,
 .clients-page,
 .inbounds-page,
@@ -53,7 +57,14 @@
 .api-docs-page,
 .sponsors-page,
 .hosts-page {
-  background-image: radial-gradient(960px 420px at 14% -12%, var(--scifi-glow), transparent 65%);
+  background-image:
+    radial-gradient(1100px 520px at 8% -10%, var(--scifi-glow), transparent 62%),
+    linear-gradient(var(--scifi-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--scifi-grid) 1px, transparent 1px);
+  background-size:
+    auto,
+    36px 36px,
+    36px 36px;
   background-attachment: fixed;
 }
 
@@ -211,23 +222,26 @@ body.dark .ant-dropdown-menu-item-divider {
 /* Hosts page shares the standard panel page shell (background, transparent
    layout, content padding, summary-card padding). */
 .hosts-page {
-  --bg-page: #f8fafc;
+  --bg-page: #e8f4fb;
   --bg-card: #ffffff;
-  --scifi-glow: rgba(79, 70, 229, 0.05);
+  --scifi-glow: rgba(8, 145, 178, 0.10);
+  --scifi-grid: rgba(8, 145, 178, 0.055);
   min-height: 100vh;
   background: var(--bg-page);
 }
 
 .hosts-page.is-dark {
-  --bg-page: #09090b;
-  --bg-card: #111114;
-  --scifi-glow: rgba(99, 102, 241, 0.085);
+  --bg-page: #050a12;
+  --bg-card: #0a1322;
+  --scifi-glow: rgba(34, 211, 238, 0.10);
+  --scifi-grid: rgba(56, 189, 248, 0.05);
 }
 
 .hosts-page.is-dark.is-ultra {
-  --bg-page: #000000;
-  --bg-card: #08080a;
-  --scifi-glow: rgba(99, 102, 241, 0.055);
+  --bg-page: #02040a;
+  --bg-card: #060c16;
+  --scifi-glow: rgba(34, 211, 238, 0.07);
+  --scifi-grid: rgba(34, 211, 238, 0.035);
 }
 
 .hosts-page .ant-layout,

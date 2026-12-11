@@ -2,6 +2,11 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.55] - 2026-12-11
+
+### Reverted
+- 恢复 `v0.2.53` 原有的深海蓝 + 青色主题视觉样式（Dark / Ultra Dark / Light）。
+
 ## [0.2.54] - 2026-12-11
 
 ### Changed

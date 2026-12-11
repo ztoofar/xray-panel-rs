@@ -316,12 +316,12 @@
 
 body.dark .ant-drawer-content,
 body.dark .ant-drawer-body {
-  background-color: #0c0c0f;
+  background-color: #071019;
 }
 
 html[data-theme='ultra-dark'] body.dark .ant-drawer-content,
 html[data-theme='ultra-dark'] body.dark .ant-drawer-body {
-  background-color: #030304;
+  background-color: #02050b;
 }
 
 body.dark .ant-drawer-body .drawer-menu,
@@ -335,14 +335,8 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
 .sider-nav .ant-menu-item-selected,
 .sider-utility .ant-menu-item-selected,
 .drawer-menu .ant-menu-item-selected {
-  background-color: color-mix(in srgb, var(--ant-color-primary) 14%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ant-color-primary) 20%, transparent) !important;
   color: var(--ant-color-primary) !important;
-}
-
-body.dark .sider-nav .ant-menu-item-selected,
-body.dark .sider-utility .ant-menu-item-selected,
-body.dark .drawer-menu .ant-menu-item-selected {
-  color: #a5b4fc !important;
 }
 
 .sider-nav .ant-menu-item-active:not(.ant-menu-item-selected),
@@ -351,6 +345,6 @@ body.dark .drawer-menu .ant-menu-item-selected {
 .sider-nav .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover,
 .sider-utility .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover,
 .drawer-menu .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover {
-  background-color: rgba(128, 128, 128, 0.08) !important;
-  color: var(--ant-color-text) !important;
+  background-color: color-mix(in srgb, var(--ant-color-primary) 10%, transparent) !important;
+  color: var(--ant-color-primary) !important;
 }
