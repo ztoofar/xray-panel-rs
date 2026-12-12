@@ -28,13 +28,10 @@ pub struct AppState {
     // while a panel page holds the WS open; the payload already contains
     // bytes/second, so the browser never divides deltas itself.
     pub ws_events: broadcast::Sender<String>,
-    pub online_clients: Arc<Mutex<HashMap<String, OnlineUser>>>,
-    // email -> last sign of life (traffic delta or live connection), seconds.
-    // The online set is every entry still inside the grace window.
-    pub online_last_seen: Arc<Mutex<HashMap<String, i64>>>,
-    pub active_inbounds: Arc<Mutex<Vec<String>>>,
-    // inbound tag -> last traffic delta timestamp (seconds), same grace window
-    pub active_inbound_last_seen: Arc<Mutex<HashMap<String, i64>>>,
+    // Online clients, per-client/inbound grace timestamps, and active inbound
+    // tags share one synchronous mutex because they are always updated or
+    // cleared together and never held across `.await`.
+    pub online: Arc<std::sync::Mutex<OnlineState>>,
     pub login_limiter: Arc<Mutex<HashMap<IpAddr, Vec<i64>>>>,
     pub traffic_history: Arc<Mutex<VecDeque<TrafficPoint>>>,
     // Rates derived from this sample's deltas over the real elapsed interval.
@@ -73,6 +70,39 @@ impl AppState {
             Ok(mut path) => *path = value,
             Err(poisoned) => *poisoned.into_inner() = value,
         }
+    }
+
+    pub fn lock_online(&self) -> std::sync::MutexGuard<'_, OnlineState> {
+        match self.online.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct OnlineState {
+    pub clients: HashMap<String, OnlineUser>,
+    /// email -> last sign of life (traffic delta or live connection), seconds.
+    pub client_last_seen: HashMap<String, i64>,
+    pub active_inbounds: Vec<String>,
+    /// inbound tag -> last traffic delta timestamp (seconds), same grace window.
+    pub active_inbound_last_seen: HashMap<String, i64>,
+}
+
+impl OnlineState {
+    pub fn clear(&mut self) {
+        self.clients.clear();
+        self.client_last_seen.clear();
+        self.active_inbounds.clear();
+        self.active_inbound_last_seen.clear();
+    }
+
+    pub fn shrink_to_fit(&mut self) {
+        self.clients.shrink_to_fit();
+        self.client_last_seen.shrink_to_fit();
+        self.active_inbounds.shrink_to_fit();
+        self.active_inbound_last_seen.shrink_to_fit();
     }
 }
 

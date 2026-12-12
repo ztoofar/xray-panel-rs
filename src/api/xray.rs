@@ -48,42 +48,12 @@ pub async fn restart(State(state): State<AppState>) -> AppResult<Json<Value>> {
 }
 
 pub async fn new_x25519(State(state): State<AppState>) -> AppResult<Json<Value>> {
-    let output = tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        tokio::process::Command::new(&state.cfg.xray_bin)
-            .arg("x25519")
-            .output(),
-    )
-    .await
-    .map_err(|_| AppError::Apply("Xray x25519 执行超时".into()))?
-    .map_err(|err| AppError::Apply(format!("Xray x25519 生成失败: {err}")))?;
-    if !output.status.success() {
-        return Err(AppError::Apply(format!(
-            "Xray x25519 生成失败: {}",
-            String::from_utf8_lossy(&output.stderr)
-        )));
-    }
-    let text = String::from_utf8_lossy(&output.stdout);
-    let private = text
-        .lines()
-        .find(|line| line.to_ascii_lowercase().contains("private"))
-        .and_then(|line| {
-            line.split_once(':')
-                .map(|(_, value)| value.trim().to_string())
-        });
-    let public = text
-        .lines()
-        .find(|line| line.to_ascii_lowercase().contains("public"))
-        .and_then(|line| {
-            line.split_once(':')
-                .map(|(_, value)| value.trim().to_string())
-        });
-    match (private, public) {
-        (Some(private_key), Some(public_key)) => Ok(Json(
-            json!({ "privateKey": private_key, "publicKey": public_key }),
-        )),
-        _ => Err(AppError::Apply("无法解析 Xray x25519 输出".into())),
-    }
+    let (private_key, public_key) = crate::api::compat::generate_x25519(&state)
+        .await
+        .map_err(AppError::Apply)?;
+    Ok(Json(
+        json!({ "privateKey": private_key, "publicKey": public_key }),
+    ))
 }
 
 pub async fn logs(State(state): State<AppState>, Query(query): Query<LogQuery>) -> Json<Value> {

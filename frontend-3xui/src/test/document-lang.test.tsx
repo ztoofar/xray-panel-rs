@@ -10,7 +10,7 @@ describe('readyI18n page language', () => {
   });
 
   it.each([
-    ['panel', 'lang', 'fa-IR'],
+    ['panel', 'lang', 'zh-CN'],
     ['subscription', 'subLang', 'zh-TW'],
   ] as const)('sets <html lang> to the active %s locale', async (scope, cookie, locale) => {
     vi.resetModules();

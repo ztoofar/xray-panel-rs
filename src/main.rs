@@ -142,10 +142,7 @@ async fn run(cfg: Config, panel_logs: PanelLogBuffer) -> anyhow::Result<()> {
         xray_logs,
         panel_logs,
         ws_events,
-        online_clients: Arc::new(Mutex::new(HashMap::new())),
-        online_last_seen: Arc::new(Mutex::new(HashMap::new())),
-        active_inbounds: Arc::new(Mutex::new(Vec::new())),
-        active_inbound_last_seen: Arc::new(Mutex::new(HashMap::new())),
+        online: Arc::new(std::sync::Mutex::new(state::OnlineState::default())),
         login_limiter: Arc::new(Mutex::new(HashMap::new())),
         traffic_history: Arc::new(Mutex::new(VecDeque::with_capacity(240))),
         traffic_speeds: Arc::new(Mutex::new(state::TrafficSpeeds::default())),
@@ -335,10 +332,7 @@ async fn release_memory(state: &AppState) {
     if let Err(err) = sqlx::query("PRAGMA shrink_memory").execute(&state.db).await {
         tracing::debug!(error = %err, "sqlite shrink_memory failed");
     }
-    state.online_clients.lock().await.shrink_to_fit();
-    state.online_last_seen.lock().await.shrink_to_fit();
-    state.active_inbound_last_seen.lock().await.shrink_to_fit();
-    state.active_inbounds.lock().await.shrink_to_fit();
+    state.lock_online().shrink_to_fit();
     state.xray_logs.lock().await.shrink_to_fit();
     if let Ok(mut logs) = state.panel_logs.lock() {
         logs.shrink_to_fit();

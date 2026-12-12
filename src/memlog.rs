@@ -66,10 +66,15 @@ async fn snapshot(state: &AppState) -> String {
     // real map leak from allocator retention: if these stay flat while RSS
     // climbs, the memory is not reachable from `AppState`.
     let ws_subs = state.ws_events.receiver_count();
-    let online = state.online_clients.lock().await.len();
-    let online_seen = state.online_last_seen.lock().await.len();
-    let active_inbounds = state.active_inbounds.lock().await.len();
-    let active_seen = state.active_inbound_last_seen.lock().await.len();
+    let (online, online_seen, active_inbounds, active_seen) = {
+        let guard = state.lock_online();
+        (
+            guard.clients.len(),
+            guard.client_last_seen.len(),
+            guard.active_inbounds.len(),
+            guard.active_inbound_last_seen.len(),
+        )
+    };
     let history = state.traffic_history.lock().await.len();
     let (speed_clients, speed_inbounds) = {
         let speeds = state.traffic_speeds.lock().await;

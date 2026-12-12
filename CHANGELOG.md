@@ -2,6 +2,13 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.60] - 2026-12-12
+
+### Changed
+- 精简前端与内嵌国际化资源，仅保留简体中文（`zh-CN`）、繁体中文（`zh-TW`）与英文（`en-US`），同步移除未使用的 `logParse.ts` 残留模块，显著缩减前端产物与单二进制体积。
+- 将 `AppState` 中 4 个分散的在线状态异步锁收敛为单一 `OnlineState` 同步互斥锁，减少锁竞争与开销。
+- 重构拆分后端超大模块：`src/api/compat/server.rs` 拆分为 `server/{mod,settings,crypto}.rs` 并去重 `x25519` 生成逻辑；`src/api/compat/clients.rs` 拆分为 `clients/{mod,bulk,credentials,portable}.rs`。
+
 ## [0.2.59] - 2026-12-12
 
 ### Added

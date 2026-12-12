@@ -51,11 +51,13 @@ pub async fn list(State(state): State<AppState>) -> AppResult<Json<Value>> {
     let inbounds = db::inbounds::list(&state.db).await?;
     let clients = db::clients::list_all(&state.db).await?;
     let associations = db::client_inbounds::all(&state.db).await?;
-    let online = state.online_clients.lock().await.clone();
-    // Exact per-attachment tags when the online API reported them; otherwise
-    // fall back to the inbound-level activity window, like the frontend.
-    let active_tags: std::collections::HashSet<String> =
-        state.active_inbounds.lock().await.iter().cloned().collect();
+    let (online, active_tags): (_, std::collections::HashSet<String>) = {
+        let guard = state.lock_online();
+        (
+            guard.clients.clone(),
+            guard.active_inbounds.iter().cloned().collect(),
+        )
+    };
     let counts: HashMap<i64, i64> = db::inbounds::client_counts(&state.db)
         .await?
         .into_iter()

@@ -9,7 +9,8 @@ describe('AntdRootConfig locale', () => {
   });
 
   it.each([
-    ['fa-IR', 'داده‌ای موجود نیست'],
+    ['zh-CN', '暂无数据'],
+    ['zh-TW', '暫無資料'],
     ['en-US', 'No data'],
   ])('renders antd built-in text in the %s panel language', async (locale, emptyText) => {
     vi.resetModules();

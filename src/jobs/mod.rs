@@ -302,16 +302,13 @@ fn online_grace_secs(poll_secs: u64) -> i64 {
 }
 
 async fn clear_online_state(state: &AppState) {
-    state.online_clients.lock().await.clear();
-    state.online_last_seen.lock().await.clear();
-    state.active_inbounds.lock().await.clear();
-    state.active_inbound_last_seen.lock().await.clear();
+    state.lock_online().clear();
 }
 
 /// Online set as last computed by an accounting tick. Display ticks use it
 /// without paying for another online-users RPC.
 async fn current_online(state: &AppState) -> HashSet<String> {
-    state.online_clients.lock().await.keys().cloned().collect()
+    state.lock_online().clients.keys().cloned().collect()
 }
 
 /// Everything the display path needs from the database, loaded once per

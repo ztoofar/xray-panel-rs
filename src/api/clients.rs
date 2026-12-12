@@ -64,8 +64,8 @@ pub async fn list(
 }
 
 pub async fn online(State(state): State<AppState>) -> Json<Value> {
-    let online = state.online_clients.lock().await;
-    let mut users: Vec<_> = online.values().cloned().collect();
+    let online = state.lock_online();
+    let mut users: Vec<_> = online.clients.values().cloned().collect();
     users.sort_by(|left, right| left.email.cmp(&right.email));
     Json(serde_json::to_value(users).unwrap_or_else(|_| json!([])))
 }

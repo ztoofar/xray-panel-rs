@@ -15,7 +15,7 @@ pub async fn dashboard(State(state): State<AppState>) -> AppResult<Json<Value>> 
     .fetch_one(&state.db)
     .await?;
 
-    let online_clients = state.online_clients.lock().await.len();
+    let online_clients = state.lock_online().clients.len();
     let (up, down): (i64, i64) =
         sqlx::query_as("SELECT COALESCE(SUM(up), 0), COALESCE(SUM(down), 0) FROM inbounds")
             .fetch_one(&state.db)

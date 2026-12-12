@@ -311,19 +311,16 @@ pub(super) async fn refresh_online(
     api: Option<&OnlineSnapshot>,
     moved_emails: &HashSet<String>,
 ) -> HashSet<String> {
-    let online = {
-        let mut seen = state.online_last_seen.lock().await;
-        fold_online_signals(
-            &mut seen,
-            now,
-            grace,
-            api.map(|snapshot| &snapshot.emails),
-            moved_emails,
-        )
-    };
+    let mut guard = state.lock_online();
+    let online = fold_online_signals(
+        &mut guard.client_last_seen,
+        now,
+        grace,
+        api.map(|snapshot| &snapshot.emails),
+        moved_emails,
+    );
 
-    let mut snapshot = state.online_clients.lock().await;
-    snapshot.clear();
+    guard.clients.clear();
     for email in &online {
         let (ips, inbounds) = api
             .map(|api| {
@@ -333,7 +330,7 @@ pub(super) async fn refresh_online(
                 )
             })
             .unwrap_or_default();
-        snapshot.insert(
+        guard.clients.insert(
             email.clone(),
             crate::xray::OnlineUser {
                 email: email.clone(),
@@ -372,12 +369,14 @@ pub(super) async fn refresh_active_inbounds(
     grace: i64,
     moved_tags: &[String],
 ) {
-    let mut active = state.active_inbound_last_seen.lock().await;
+    let mut guard = state.lock_online();
     for tag in moved_tags {
-        active.insert(tag.clone(), now);
+        guard.active_inbound_last_seen.insert(tag.clone(), now);
     }
-    active.retain(|_, seen_at| now.saturating_sub(*seen_at) < grace);
-    *state.active_inbounds.lock().await = active.keys().cloned().collect();
+    guard
+        .active_inbound_last_seen
+        .retain(|_, seen_at| now.saturating_sub(*seen_at) < grace);
+    guard.active_inbounds = guard.active_inbound_last_seen.keys().cloned().collect();
 }
 
 // Native speed snapshot. The server has already divided this window's bytes
@@ -452,7 +451,7 @@ pub(super) async fn broadcast_traffic<'a>(
         return;
     }
     let online: Vec<&String> = online_emails.iter().collect();
-    let active = state.active_inbounds.lock().await.clone();
+    let active = state.lock_online().active_inbounds.clone();
     // Only clients seen online this tick need a fresh timestamp; the browser
     // merges the map, and the REST endpoint returns milliseconds, so keep the
     // same unit here or the inbound info modal renders a 1970 timestamp.

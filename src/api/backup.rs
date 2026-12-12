@@ -125,10 +125,7 @@ async fn restore_multipart(state: &AppState, mut multipart: Multipart) -> AppRes
     let _ = tokio::fs::remove_file(&temp).await;
     result?;
 
-    state.online_clients.lock().await.clear();
-    state.online_last_seen.lock().await.clear();
-    state.active_inbound_last_seen.lock().await.clear();
-    state.active_inbounds.lock().await.clear();
+    state.lock_online().clear();
     // The restored database may carry different settings (poll interval,
     // restart-on-disable, outbound checks). Both background loops cache them
     // between ticks, so drop the caches now instead of on the next restart.
