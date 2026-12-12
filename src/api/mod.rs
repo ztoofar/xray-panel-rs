@@ -131,6 +131,10 @@ pub fn router(state: AppState) -> Router {
             get(compat::server_panel_log_files),
         )
         .route(
+            "/panel/api/server/xrayLogFiles",
+            get(compat::server_xray_log_files),
+        )
+        .route(
             "/panel/api/server/restartXrayService",
             post(compat::server_restart_xray),
         )

@@ -19,12 +19,22 @@ pub const PANEL_REPO: &str = match option_env!("PANEL_GITHUB_REPO") {
 const PANEL_VERSION: &str = env!("CARGO_PKG_VERSION");
 const PANEL_ASSET: &str = "xray-panel-rs-linux-amd64-lumen.tar.gz";
 const PANEL_ENTRY: &str = "xray-panel-rs-linux-amd64-lumen/xray-panel-rs";
+const SERVICE_ENTRY: &str = "xray-panel-rs-linux-amd64-lumen/xray-panel.service";
+const SYSTEMD_UNIT_PATH: &str = "/etc/systemd/system/xray-panel.service";
+const EMBEDDED_SERVICE_UNIT: &str = include_str!("../deploy/xray-panel.service");
 const MAX_API_BYTES: u64 = 4 << 20;
 const MAX_ARCHIVE_BYTES: u64 = 64 << 20;
 const MAX_BINARY_BYTES: u64 = 64 << 20;
+const MAX_SERVICE_BYTES: u64 = 64 << 10;
 const MAX_EXTRACTED_BYTES: u64 = 192 << 20;
 const API_TIMEOUT: Duration = Duration::from_secs(20);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(180);
+
+#[derive(Debug)]
+struct ExtractedPackage {
+    binary: Vec<u8>,
+    service_unit: Option<String>,
+}
 
 #[derive(Debug, Clone)]
 struct Release {
@@ -46,8 +56,27 @@ impl Release {
             "releaseUrl": self.html_url,
             "publishedAt": self.published_at,
             "repo": PANEL_REPO,
+            "serviceUpdateRequired": systemd_unit_outdated(EMBEDDED_SERVICE_UNIT),
         })
     }
+}
+
+fn normalize_unit_text(text: &str) -> String {
+    text.replace("\r\n", "\n").trim().to_string()
+}
+
+fn unit_differs_from_file(expected: &str, path: &Path) -> bool {
+    let Ok(installed) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    normalize_unit_text(&installed) != normalize_unit_text(expected)
+}
+
+fn systemd_unit_outdated(expected: &str) -> bool {
+    if !cfg!(unix) {
+        return false;
+    }
+    unit_differs_from_file(expected, Path::new(SYSTEMD_UNIT_PATH))
 }
 
 fn parse_version(raw: &str) -> Option<(u64, u64, u64)> {
@@ -143,7 +172,7 @@ pub async fn check(state: &AppState) -> Result<Value> {
     Ok(release.to_json())
 }
 
-fn download_verified(agent: &ureq::Agent, release: &Release) -> Result<Vec<u8>> {
+fn download_verified(agent: &ureq::Agent, release: &Release) -> Result<ExtractedPackage> {
     let archive = updates::get_bytes(agent, &release.archive_url, MAX_ARCHIVE_BYTES)?;
     let got = hex::encode(Sha256::digest(&archive));
     if got != release.archive_digest {
@@ -152,10 +181,10 @@ fn download_verified(agent: &ureq::Agent, release: &Release) -> Result<Vec<u8>> 
             release.archive_digest
         );
     }
-    extract_panel_binary(&archive)
+    extract_panel_package(&archive)
 }
 
-fn extract_panel_binary(archive: &[u8]) -> Result<Vec<u8>> {
+fn extract_panel_package(archive: &[u8]) -> Result<ExtractedPackage> {
     let decoder = flate2::read::GzDecoder::new(archive);
     extract_from_tar(decoder)
 }
@@ -209,38 +238,49 @@ fn pad_after(size: u64) -> u64 {
     (512 - size % 512) % 512
 }
 
-fn extract_from_tar<R: Read>(reader: R) -> Result<Vec<u8>> {
+fn extract_from_tar<R: Read>(reader: R) -> Result<ExtractedPackage> {
     let mut reader = BufReader::new(reader);
     let mut header = [0u8; 512];
     let mut budget = MAX_EXTRACTED_BYTES;
+    let mut binary: Option<Vec<u8>> = None;
+    let mut service_unit: Option<String> = None;
     loop {
         match reader.read_exact(&mut header) {
             Ok(()) => {}
-            Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => {
-                bail!("tar 压缩包在面板二进制之前结束");
-            }
+            Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => break,
             Err(err) => return Err(err).context("读取 tar 头失败"),
         }
         if header.iter().all(|byte| *byte == 0) {
-            bail!("tar 压缩包中缺少 {PANEL_ENTRY}");
+            break;
         }
         let name = tar_name(&header);
         let size = tar_size(&header)?;
         let typeflag = header[156];
         let regular = typeflag == b'0' || typeflag == 0;
         if regular && name == PANEL_ENTRY {
-            let binary = read_exact_limited(&mut reader, size, &mut budget)?;
-            if binary.len() < 4 || &binary[..4] != b"\x7fELF" {
+            let bytes = read_exact_limited(&mut reader, size, &mut budget)?;
+            if bytes.len() < 4 || &bytes[..4] != b"\x7fELF" {
                 bail!("{PANEL_ENTRY} 不是 Linux ELF 二进制");
             }
-            return Ok(binary);
+            binary = Some(bytes);
+        } else if regular && name == SERVICE_ENTRY && size <= MAX_SERVICE_BYTES {
+            let bytes = read_exact_limited(&mut reader, size, &mut budget)?;
+            service_unit = String::from_utf8(bytes).ok();
+        } else {
+            skip_exact(&mut reader, size, &mut budget)?;
         }
-        skip_exact(&mut reader, size, &mut budget)?;
         let padding = pad_after(size);
         if padding > 0 {
             skip_exact(&mut reader, padding, &mut budget)?;
         }
     }
+    let Some(binary) = binary else {
+        bail!("tar 压缩包中缺少 {PANEL_ENTRY}");
+    };
+    Ok(ExtractedPackage {
+        binary,
+        service_unit,
+    })
 }
 
 fn current_binary() -> Result<PathBuf> {
@@ -387,7 +427,7 @@ pub async fn install(state: &AppState) -> Result<Value> {
     let proxy_hint = proxy.clone();
     let target = current_binary()?;
     let release_for_download = release.clone();
-    let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>> {
+    let package = tokio::task::spawn_blocking(move || -> Result<ExtractedPackage> {
         let agent = updates::agent(proxy.as_deref(), DOWNLOAD_TIMEOUT)?;
         download_verified(&agent, &release_for_download)
     })
@@ -396,11 +436,22 @@ pub async fn install(state: &AppState) -> Result<Value> {
     .with_context(|| format!("download panel update {label}"))
     .map_err(|err| updates::with_network_hint(err, proxy_hint.as_deref()))?;
 
-    let temp = stage_binary(&target, &bytes)?;
+    let temp = stage_binary(&target, &package.binary)?;
     replace_binary(&temp, &target)?;
+    let service_update_required = package
+        .service_unit
+        .as_deref()
+        .is_some_and(systemd_unit_outdated);
+    if service_update_required {
+        tracing::warn!(
+            unit = SYSTEMD_UNIT_PATH,
+            "systemd service unit differs from the release; re-run install.sh with PANEL_FORCE=1 to sync"
+        );
+    }
     tracing::info!(
         version = %release.version,
         target = %target.display(),
+        service_update_required,
         "panel binary updated"
     );
 
@@ -417,6 +468,7 @@ pub async fn install(state: &AppState) -> Result<Value> {
         "latest": release.version,
         "restarting": systemd,
         "restartRequired": !systemd,
+        "serviceUpdateRequired": service_update_required,
         "releaseUrl": release.html_url,
     }))
 }
@@ -465,10 +517,20 @@ mod tests {
             b'0',
         );
         tar_entry(&mut tar, PANEL_ENTRY, b"\x7fELF-panel", b'0');
+        tar_entry(
+            &mut tar,
+            SERVICE_ENTRY,
+            b"[Unit]\nDescription=xray-panel-rs\n",
+            b'0',
+        );
         tar.extend(std::iter::repeat_n(0u8, 512));
 
-        let binary = extract_panel_binary(&gzip(&tar)).expect("extract");
-        assert_eq!(binary, b"\x7fELF-panel");
+        let pkg = extract_panel_package(&gzip(&tar)).expect("extract");
+        assert_eq!(pkg.binary, b"\x7fELF-panel");
+        assert_eq!(
+            pkg.service_unit.as_deref(),
+            Some("[Unit]\nDescription=xray-panel-rs\n")
+        );
     }
 
     #[test]
@@ -476,7 +538,7 @@ mod tests {
         let mut tar = Vec::new();
         tar_entry(&mut tar, "other/file", b"data", b'0');
         tar.extend(std::iter::repeat_n(0u8, 512));
-        let err = extract_panel_binary(&gzip(&tar)).expect_err("missing binary");
+        let err = extract_panel_package(&gzip(&tar)).expect_err("missing binary");
         assert!(format!("{err:#}").contains("缺少"), "{err:#}");
     }
 
@@ -484,8 +546,26 @@ mod tests {
     fn rejects_non_elf_payloads() {
         let mut tar = Vec::new();
         tar_entry(&mut tar, PANEL_ENTRY, b"not-an-elf", b'0');
-        let err = extract_panel_binary(&gzip(&tar)).expect_err("non-elf");
+        let err = extract_panel_package(&gzip(&tar)).expect_err("non-elf");
         assert!(format!("{err:#}").contains("Linux ELF"), "{err:#}");
+    }
+
+    #[test]
+    fn unit_differs_ignores_crlf_and_trailing_newlines() {
+        let path = std::env::temp_dir().join(format!(
+            "xray-panel-unit-diff-{}.service",
+            std::process::id()
+        ));
+        std::fs::write(&path, "[Unit]\nDescription=test\n").unwrap();
+        assert!(!unit_differs_from_file(
+            "[Unit]\r\nDescription=test\r\n\r\n",
+            &path
+        ));
+        assert!(unit_differs_from_file(
+            "[Unit]\nDescription=changed\n",
+            &path
+        ));
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

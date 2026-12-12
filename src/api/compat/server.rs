@@ -359,6 +359,30 @@ pub async fn server_logs(
             ));
         }
         Some("xray") => {
+            if let Some(history) = params
+                .get("history")
+                .map(String::as_str)
+                .filter(|value| !value.is_empty())
+            {
+                let Some(path) = crate::panel_log::resolve_log_file_with_prefix(
+                    &state.cfg.panel_log_dir,
+                    history,
+                    crate::xray::XRAY_LOG_PREFIX,
+                ) else {
+                    return fail("日志文件名无效");
+                };
+                return match logs::tail_lines(&path, limit).await {
+                    Some(lines) => ok(json!({
+                        "kind": "error",
+                        "configured": true,
+                        "path": path.display().to_string(),
+                        "exists": true,
+                        "fallback": false,
+                        "lines": lines,
+                    })),
+                    None => fail("日志文件不存在或无法读取"),
+                };
+            }
             let file = params.get("file").map(String::as_str).unwrap_or("error");
             return ok(logs::xray_payload(&state, file, limit).await);
         }
@@ -384,6 +408,13 @@ pub async fn server_logs(
 pub async fn server_panel_log_files(State(state): State<AppState>) -> Json<Value> {
     ok(json!(crate::panel_log::list_log_files(
         &state.cfg.panel_log_dir
+    )))
+}
+
+pub async fn server_xray_log_files(State(state): State<AppState>) -> Json<Value> {
+    ok(json!(crate::panel_log::list_log_files_with_prefix(
+        &state.cfg.panel_log_dir,
+        crate::xray::XRAY_LOG_PREFIX,
     )))
 }
 

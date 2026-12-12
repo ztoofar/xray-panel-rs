@@ -21,6 +21,7 @@ interface PanelUpdateInfo {
   publishedAt?: string;
   restarting?: boolean;
   restartRequired?: boolean;
+  serviceUpdateRequired?: boolean;
 }
 
 export default function PanelUpdateSection() {
@@ -66,6 +67,9 @@ export default function PanelUpdateSection() {
           if (!msg?.success) {
             messageApi.error(msg?.msg || t('somethingWentWrong'));
             return;
+          }
+          if (msg.obj?.serviceUpdateRequired) {
+            messageApi.warning(t('pages.settings.panelUpdateServiceOutdated'), 8);
           }
           if (msg.obj?.restarting) {
             messageApi.success(t('pages.settings.panelUpdateRestarting'));
@@ -124,6 +128,11 @@ export default function PanelUpdateSection() {
               </Button>
             )}
           </Space>
+          {info?.serviceUpdateRequired && (
+            <Typography.Text type="warning" style={{ fontSize: 12 }}>
+              {t('pages.settings.panelUpdateServiceOutdated')}
+            </Typography.Text>
+          )}
           {info?.releaseUrl && (
             <Typography.Link href={info.releaseUrl} target="_blank" rel="noreferrer">
               {t('pages.settings.panelReleaseNotes')}

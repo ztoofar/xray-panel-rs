@@ -2,6 +2,13 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.59] - 2026-12-12
+
+### Added
+- 日志查看器新增关键字搜索、日志级别筛选（ERROR / WARN / INFO / DEBUG）及匹配行数统计，下载自动导出当前过滤结果。
+- Xray 错误日志支持按日历史切换（新增 `GET /panel/api/server/xrayLogFiles` 与 `source=xray&history=...`），与面板历史日志体验一致。
+- 面板在线更新与检查更新支持比对本机 `/etc/systemd/system/xray-panel.service` 与发行版服务配置差异，存在更新时在页面与日志中给出提示。
+
 ## [0.2.58] - 2026-12-12
 
 ### Changed

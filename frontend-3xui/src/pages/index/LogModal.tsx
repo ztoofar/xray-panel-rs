@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Checkbox, Form, Modal, Select, Space } from 'antd';
-import { DownloadOutlined, SyncOutlined } from '@ant-design/icons';
+import { Button, Checkbox, Form, Input, Modal, Select, Space } from 'antd';
+import { DownloadOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 
 import { HttpUtil, FileManager } from '@/utils';
 import { activateOnKey } from '@/utils/a11y';
@@ -17,6 +17,7 @@ interface LogModalProps {
 // Xray log files configured on the Xray page.
 type LogView = 'panel' | 'error' | 'access';
 type XrayFile = 'error' | 'access';
+type LevelFilter = 'all' | 'error' | 'warn' | 'info' | 'debug';
 
 interface XrayLogPayload {
   kind: XrayFile;
@@ -27,7 +28,7 @@ interface XrayLogPayload {
   lines: string[];
 }
 
-interface PanelLogFile {
+interface LogHistoryFile {
   name: string;
   date: string;
   size: number;
@@ -35,6 +36,14 @@ interface PanelLogFile {
 
 const AUTO_UPDATE_INTERVAL = 5000;
 const NO_LINES: string[] = [];
+
+function matchesLevel(line: string, level: LevelFilter): boolean {
+  if (level === 'all') return true;
+  if (level === 'error') return /\bERROR\b|\[Error\]/i.test(line);
+  if (level === 'warn') return /\bWARN(?:ING)?\b|\[Warning\]/i.test(line);
+  if (level === 'info') return /\bINFO\b|\[Info\]/i.test(line);
+  return /\bDEBUG\b|\[Debug\]/i.test(line);
+}
 
 export default function LogModal({ open, onClose }: LogModalProps) {
   const { t } = useTranslation();
@@ -45,10 +54,15 @@ export default function LogModal({ open, onClose }: LogModalProps) {
   const [loading, setLoading] = useState(false);
   const [panelLines, setPanelLines] = useState<string[]>([]);
   const [panelFile, setPanelFile] = useState('');
-  const [panelFiles, setPanelFiles] = useState<PanelLogFile[]>([]);
+  const [panelFiles, setPanelFiles] = useState<LogHistoryFile[]>([]);
+  const [xrayHistory, setXrayHistory] = useState('');
+  const [xrayFiles, setXrayFiles] = useState<LogHistoryFile[]>([]);
   const [xrayLog, setXrayLog] = useState<XrayLogPayload | null>(null);
+  const [keyword, setKeyword] = useState('');
+  const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
   const source = view === 'panel' ? 'panel' : 'xray';
   const xrayFile: XrayFile = view === 'access' ? 'access' : 'error';
+  const activeHistory = view === 'panel' ? panelFile : view === 'error' ? xrayHistory : '';
 
   const runRefresh = useCallback(async () => {
     try {
@@ -62,16 +76,17 @@ export default function LogModal({ open, onClose }: LogModalProps) {
         const msg = await HttpUtil.post<XrayLogPayload>(`/panel/api/server/logs/${rows}`, {
           source: 'xray',
           file: view,
+          ...(view === 'error' && xrayHistory ? { history: xrayHistory } : {}),
         });
         if (msg?.success) setXrayLog(msg.obj || null);
       }
     } finally {
       setLoading(false);
     }
-  }, [view, rows, panelFile]);
+  }, [view, rows, panelFile, xrayHistory]);
 
   const fetchPanelFiles = useCallback(async () => {
-    const msg = await HttpUtil.get<PanelLogFile[]>(
+    const msg = await HttpUtil.get<LogHistoryFile[]>(
       '/panel/api/server/panelLogFiles',
       undefined,
       { silent: true },
@@ -79,9 +94,20 @@ export default function LogModal({ open, onClose }: LogModalProps) {
     if (msg?.success) setPanelFiles(msg.obj || []);
   }, []);
 
+  const fetchXrayFiles = useCallback(async () => {
+    const msg = await HttpUtil.get<LogHistoryFile[]>(
+      '/panel/api/server/xrayLogFiles',
+      undefined,
+      { silent: true },
+    );
+    if (msg?.success) setXrayFiles(msg.obj || []);
+  }, []);
+
   useEffect(() => {
-    if (open && view === 'panel') void fetchPanelFiles();
-  }, [open, view, fetchPanelFiles]);
+    if (!open) return;
+    if (view === 'panel') void fetchPanelFiles();
+    else if (view === 'error') void fetchXrayFiles();
+  }, [open, view, fetchPanelFiles, fetchXrayFiles]);
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -95,7 +121,7 @@ export default function LogModal({ open, onClose }: LogModalProps) {
 
   // The spinner is raised during render so the fetch effect stays side-effect
   // free until its response lands.
-  const refreshKey = open ? `${view}\u0000${rows}\u0000${panelFile}` : null;
+  const refreshKey = open ? `${view}\u0000${rows}\u0000${activeHistory}` : null;
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
   if (refreshKey !== loadingKey) {
     setLoadingKey(refreshKey);
@@ -107,18 +133,31 @@ export default function LogModal({ open, onClose }: LogModalProps) {
   }, [open, runRefresh]);
 
   useEffect(() => {
-    if (!open || !autoUpdate || panelFile) return;
+    if (!open || !autoUpdate || activeHistory) return;
     const id = setInterval(() => refreshRef.current(), AUTO_UPDATE_INTERVAL);
     return () => clearInterval(id);
-  }, [open, autoUpdate, panelFile]);
+  }, [open, autoUpdate, activeHistory]);
 
   const lines = source === 'panel' ? panelLines : (xrayLog?.lines ?? NO_LINES);
+  const needle = keyword.trim().toLowerCase();
+  const filteredLines = useMemo(() => {
+    if (!needle && levelFilter === 'all') return lines;
+    return lines.filter(
+      (line) =>
+        matchesLevel(line, levelFilter) && (!needle || line.toLowerCase().includes(needle)),
+    );
+  }, [lines, needle, levelFilter]);
   // Newest first: the log is polled, so the top of the pane should show the
   // line that just arrived instead of making the user scroll to the bottom.
-  const visibleLines = useMemo(() => [...lines].reverse(), [lines]);
+  const visibleLines = useMemo(() => [...filteredLines].reverse(), [filteredLines]);
 
   const hint = useMemo(() => {
-    if (source === 'panel' && panelFile) return t('pages.index.panelLogHistoryDesc');
+    if (view === 'panel' && panelFile) return t('pages.index.panelLogHistoryDesc');
+    if (view === 'error' && xrayHistory) {
+      return xrayLog?.path
+        ? `${xrayLog.path} — ${t('pages.index.panelLogHistoryDesc')}`
+        : t('pages.index.panelLogHistoryDesc');
+    }
     if (source !== 'xray' || !xrayLog) return '';
     if (xrayLog.fallback) return t('pages.index.logProcessFallback');
     if (!xrayLog.configured) {
@@ -129,11 +168,16 @@ export default function LogModal({ open, onClose }: LogModalProps) {
       return `${xrayLog.path ?? ''} — ${t('pages.index.logFileMissing')}`;
     }
     return xrayLog.path ?? '';
-  }, [source, panelFile, xrayLog, xrayFile, t]);
+  }, [view, source, panelFile, xrayHistory, xrayLog, xrayFile, t]);
 
   function download() {
-    const name = source === 'panel' ? 'panel.log' : `${xrayFile}.log`;
-    FileManager.downloadTextFile(lines.join('\n'), name);
+    const name =
+      view === 'panel'
+        ? panelFile || 'panel.log'
+        : view === 'error' && xrayHistory
+          ? xrayHistory
+          : `${xrayFile}.log`;
+    FileManager.downloadTextFile(filteredLines.join('\n'), name);
   }
 
   const titleNode = (
@@ -176,7 +220,7 @@ export default function LogModal({ open, onClose }: LogModalProps) {
             ]}
           />
         </Form.Item>
-        {source === 'panel' && (
+        {view === 'panel' && (
           <Form.Item>
             <Select
               aria-label={t('pages.index.panelLogHistory')}
@@ -190,6 +234,24 @@ export default function LogModal({ open, onClose }: LogModalProps) {
               options={[
                 { value: '', label: t('pages.index.panelLogRealtime') },
                 ...panelFiles.map((file) => ({ value: file.name, label: file.date })),
+              ]}
+            />
+          </Form.Item>
+        )}
+        {view === 'error' && xrayFiles.length > 0 && (
+          <Form.Item>
+            <Select
+              aria-label={t('pages.index.panelLogHistory')}
+              value={xrayHistory}
+              size="small"
+              style={{ width: 150 }}
+              onChange={(value) => {
+                setXrayHistory(value);
+                if (value) setAutoUpdate(false);
+              }}
+              options={[
+                { value: '', label: t('pages.index.panelLogRealtime') },
+                ...xrayFiles.map((file) => ({ value: file.name, label: file.date })),
               ]}
             />
           </Form.Item>
@@ -225,6 +287,42 @@ export default function LogModal({ open, onClose }: LogModalProps) {
             aria-label={t('download')}
           />
         </Form.Item>
+      </Form>
+
+      <Form layout="inline" className="log-filter-bar">
+        <Form.Item className="log-search-item">
+          <Input
+            size="small"
+            allowClear
+            prefix={<SearchOutlined aria-hidden />}
+            placeholder={t('pages.index.logSearchPlaceholder')}
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+          />
+        </Form.Item>
+        <Form.Item>
+          <Select
+            size="small"
+            value={levelFilter}
+            style={{ width: 110 }}
+            onChange={(value) => setLevelFilter(value as LevelFilter)}
+            options={[
+              { value: 'all', label: t('pages.index.logLevelAll') },
+              { value: 'error', label: 'ERROR' },
+              { value: 'warn', label: 'WARN' },
+              { value: 'info', label: 'INFO' },
+              { value: 'debug', label: 'DEBUG' },
+            ]}
+          />
+        </Form.Item>
+        {(needle || levelFilter !== 'all') && (
+          <span className="log-match-count">
+            {t('pages.index.logMatchCount', {
+              matched: filteredLines.length,
+              total: lines.length,
+            })}
+          </span>
+        )}
       </Form>
 
       {hint && <div className="log-hint">{hint}</div>}

@@ -255,6 +255,9 @@
       "panelLogRealtime": "即時紀錄",
       "panelLogHistory": "歷史紀錄",
       "panelLogHistoryDesc": "選擇日期查看歷史紀錄，保留最近 14 天。",
+      "logSearchPlaceholder": "關鍵字搜尋日誌...",
+      "logLevelAll": "全部級別",
+      "logMatchCount": "符合 {matched} / {total} 行",
       "autoUpdate": "自動更新",
       "amneziawgLogs": "AmneziaWG 日誌",
       "amneziawgHandshake": "最後握手",
@@ -1881,6 +1884,7 @@
       "panelUpdateConfirmDesc": "面板會下載並校驗新二進位、替換後重啟；Xray 連線可能短暫中斷。",
       "panelUpdateRestarting": "更新完成，面板正在重啟...",
       "panelUpdateRestartRequired": "二進位已更新，請手動重啟面板使其生效。",
+      "panelUpdateServiceOutdated": "偵測到 systemd 服務設定與目前版本不一致，建議執行 PANEL_FORCE=1 一鍵安裝腳本同步 xray-panel.service。",
       "panelUpdateCheckFailed": "檢查面板更新失敗",
       "panelUpdateFailed": "面板更新失敗",
       "panelReleaseNotes": "查看 Release"

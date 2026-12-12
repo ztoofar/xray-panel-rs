@@ -255,6 +255,9 @@
       "panelLogRealtime": "实时日志",
       "panelLogHistory": "历史日志",
       "panelLogHistoryDesc": "选择日期查看历史日志，保留最近 14 天。",
+      "logSearchPlaceholder": "关键字搜索日志...",
+      "logLevelAll": "全部级别",
+      "logMatchCount": "匹配 {matched} / {total} 行",
       "autoUpdate": "自动更新",
       "amneziawgLogs": "AmneziaWG 日志",
       "amneziawgHandshake": "最后握手",
@@ -1881,6 +1884,7 @@
       "panelUpdateConfirmDesc": "面板会下载并校验新二进制、替换后重启；Xray 连接可能短暂中断。",
       "panelUpdateRestarting": "更新完成，面板正在重启...",
       "panelUpdateRestartRequired": "二进制已更新，请手动重启面板使其生效。",
+      "panelUpdateServiceOutdated": "检测到 systemd 服务配置与当前版本不一致，建议执行 PANEL_FORCE=1 一键安装脚本同步 xray-panel.service。",
       "panelUpdateCheckFailed": "检查面板更新失败",
       "panelUpdateFailed": "面板更新失败",
       "panelReleaseNotes": "查看 Release"

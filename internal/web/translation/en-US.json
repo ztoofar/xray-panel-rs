@@ -255,6 +255,9 @@
       "panelLogRealtime": "Live log",
       "panelLogHistory": "History",
       "panelLogHistoryDesc": "Choose a day; history is kept for 14 days.",
+      "logSearchPlaceholder": "Filter logs (keyword)...",
+      "logLevelAll": "All levels",
+      "logMatchCount": "Showing {matched} / {total} lines",
       "autoUpdate": "Auto Update",
       "amneziawgLogs": "AmneziaWG Logs",
       "amneziawgHandshake": "Last Handshake",
@@ -2002,6 +2005,7 @@
       "panelUpdateConfirmDesc": "The panel downloads and verifies the new binary, replaces it, then restarts. Xray connections may drop briefly.",
       "panelUpdateRestarting": "Update downloaded. The panel is restarting...",
       "panelUpdateRestartRequired": "Binary updated. Restart the panel manually to apply it.",
+      "panelUpdateServiceOutdated": "Systemd service file differs from this release. Re-run install.sh with PANEL_FORCE=1 to sync xray-panel.service.",
       "panelUpdateCheckFailed": "Could not check for panel updates",
       "panelUpdateFailed": "Panel update failed",
       "panelReleaseNotes": "Release notes"

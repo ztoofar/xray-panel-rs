@@ -73,10 +73,6 @@ pub struct PanelLogFile {
     pub size: u64,
 }
 
-fn parse_log_date(name: &str) -> Option<NaiveDate> {
-    parse_file_date(name, LOG_FILE_PREFIX)
-}
-
 fn parse_file_date(name: &str, prefix: &str) -> Option<NaiveDate> {
     let raw = name.strip_prefix(prefix)?.strip_suffix(".log")?;
     NaiveDate::parse_from_str(raw, "%Y-%m-%d").ok()
@@ -85,11 +81,19 @@ fn parse_file_date(name: &str, prefix: &str) -> Option<NaiveDate> {
 /// Only names produced by this module are accepted, so the history viewer
 /// cannot be used to read arbitrary files.
 pub fn resolve_log_file(dir: &Path, name: &str) -> Option<PathBuf> {
-    parse_log_date(name)?;
+    resolve_log_file_with_prefix(dir, name, LOG_FILE_PREFIX)
+}
+
+pub fn resolve_log_file_with_prefix(dir: &Path, name: &str, prefix: &str) -> Option<PathBuf> {
+    parse_file_date(name, prefix)?;
     Some(dir.join(name))
 }
 
 pub fn list_log_files(dir: &Path) -> Vec<PanelLogFile> {
+    list_log_files_with_prefix(dir, LOG_FILE_PREFIX)
+}
+
+pub fn list_log_files_with_prefix(dir: &Path, prefix: &str) -> Vec<PanelLogFile> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -97,7 +101,7 @@ pub fn list_log_files(dir: &Path) -> Vec<PanelLogFile> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
-            let date = parse_log_date(&name)?;
+            let date = parse_file_date(&name, prefix)?;
             let size = entry.metadata().ok()?.len();
             Some(PanelLogFile {
                 name,
@@ -353,6 +357,14 @@ mod tests {
         assert!(content.contains("first line"));
         assert!(content.contains("second line"));
         assert!(resolve_log_file(&dir, "../escape.log").is_none());
+
+        let xray_log = Arc::new(PanelFileLog::with_prefix(dir.clone(), "xray-"));
+        xray_log.write_line("[stdout] xray started");
+        let xray_files = list_log_files_with_prefix(&dir, "xray-");
+        assert_eq!(xray_files.len(), 1);
+        assert!(xray_files[0].name.starts_with("xray-"));
+        assert!(resolve_log_file_with_prefix(&dir, &xray_files[0].name, "xray-").is_some());
+        assert!(resolve_log_file_with_prefix(&dir, &files[0].name, "xray-").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
