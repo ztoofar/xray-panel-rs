@@ -7,6 +7,9 @@ on:
       - "mobile-android/**"
       - ".github/workflows/android-apk.yml"
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -69,13 +72,34 @@ jobs:
 
       - name: Collect APK artifact
         run: |
+          set -euo pipefail
           mkdir -p ../dist-android
-          find target/dx -name "*.apk" -exec cp {} ../dist-android/ \;
+          APK_FILE="$(find target/dx -name "*.apk" -type f | head -n 1)"
+          test -n "${APK_FILE}" || { echo "No APK file found under target/dx"; exit 1; }
+          cp "${APK_FILE}" ../dist-android/lumen-panel-android-arm64.apk
+          (cd ../dist-android && sha256sum lumen-panel-android-arm64.apk > SHA256SUMS.txt)
           ls -lh ../dist-android
 
-      - name: Upload Android APK
+      - name: Upload Android APK artifact
         uses: actions/upload-artifact@v7
         with:
           name: lumen-panel-android-apk
-          path: dist-android/*.apk
+          path: dist-android/*
           if-no-files-found: error
+
+      - name: Publish Android APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Lumen Panel Android (Latest)
+          make_latest: false
+          prerelease: true
+          files: |
+            dist-android/lumen-panel-android-arm64.apk
+            dist-android/SHA256SUMS.txt
+          body: |
+            ## Lumen Panel Android APK (Rust / Dioxus Mobile)
+
+            - 架构：`arm64-v8a` (`aarch64-linux-android`)
+            - 提交：`${{ github.sha }}`
+            - 说明：此预发布标签仅用于直接下载最新安卓 APK，不影响服务端面板的在线更新检测。
