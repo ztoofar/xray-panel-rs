@@ -170,6 +170,7 @@ async fn run(cfg: Config, panel_logs: PanelLogBuffer) -> anyhow::Result<()> {
         .await
         .with_context(|| format!("监听 {} 失败", cfg.listen))?;
     tracing::info!(listen = %cfg.listen, "panel listening");
+    panel_update::cleanup_old_backups();
 
     axum::serve(
         listener,

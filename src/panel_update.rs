@@ -315,7 +315,7 @@ fn running_under_systemd() -> bool {
 }
 
 fn replace_binary(temp: &Path, target: &Path) -> Result<()> {
-    let backup = target.with_extension("bak");
+    let backup = backup_path(target);
     std::fs::copy(target, &backup).with_context(|| {
         let _ = std::fs::remove_file(temp);
         format!("备份当前面板二进制到 {} 失败", backup.display())
@@ -325,6 +325,53 @@ fn replace_binary(temp: &Path, target: &Path) -> Result<()> {
         format!("替换 {} 失败", target.display())
     })?;
     Ok(())
+}
+
+fn backup_path(target: &Path) -> PathBuf {
+    let mut os = target.as_os_str().to_os_string();
+    os.push(".bak");
+    PathBuf::from(os)
+}
+
+/// Remove `<binary>.bak` and `<binary>.bak-*` left behind by previous upgrades
+/// once the new binary has initialized and bound its listener.
+pub fn cleanup_old_backups() {
+    let Ok(target) = current_binary() else {
+        return;
+    };
+    let removed = cleanup_old_backups_for(&target);
+    if removed > 0 {
+        tracing::info!(removed, "cleaned up old panel binary backups");
+    }
+}
+
+fn cleanup_old_backups_for(target: &Path) -> usize {
+    let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return 0;
+    };
+    let Some(base_name) = target.file_name().and_then(|name| name.to_str()) else {
+        return 0;
+    };
+    let exact = format!("{base_name}.bak");
+    let prefix = format!("{base_name}.bak-");
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name == exact || name.starts_with(&prefix) {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_file() && std::fs::remove_file(entry.path()).is_ok() {
+                    removed += 1;
+                }
+            }
+        }
+    }
+    removed
 }
 
 pub async fn install(state: &AppState) -> Result<Value> {
@@ -448,5 +495,30 @@ mod tests {
         assert!(!is_newer("v0.2.15", "0.2.15"));
         assert!(!is_newer("0.2.14", "0.2.15"));
         assert!(!is_newer("not-a-version", "0.2.15"));
+    }
+
+    #[test]
+    fn cleanup_old_backups_removes_bak_and_versioned_baks_only() {
+        let dir =
+            std::env::temp_dir().join(format!("xray-panel-cleanup-bak-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let bin = dir.join("xray-panel-rs");
+        let bak = dir.join("xray-panel-rs.bak");
+        let versioned = dir.join("xray-panel-rs.bak-0.2.56");
+        let unrelated = dir.join("xray");
+        for path in [&bin, &bak, &versioned, &unrelated] {
+            std::fs::write(path, b"dummy").unwrap();
+        }
+
+        let removed = cleanup_old_backups_for(&bin);
+        assert_eq!(removed, 2);
+        assert!(bin.exists());
+        assert!(unrelated.exists());
+        assert!(!bak.exists());
+        assert!(!versioned.exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

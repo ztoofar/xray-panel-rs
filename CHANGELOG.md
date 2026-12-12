@@ -2,6 +2,11 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.58] - 2026-12-12
+
+### Changed
+- 新版面板启动并成功监听后，自动清理同目录下历史升级残留的旧版二进制备份（`xray-panel-rs.bak` 与 `xray-panel-rs.bak-*`），避免长期累积占用磁盘空间。
+
 ## [0.2.57] - 2026-12-12
 
 ### Changed
