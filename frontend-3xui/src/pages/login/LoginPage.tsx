@@ -16,6 +16,7 @@ import {
   LockOutlined,
   MoonFilled,
   MoonOutlined,
+  SafetyOutlined,
   SunOutlined,
   TranslationOutlined,
   UserOutlined,
@@ -46,11 +47,26 @@ export default function LoginPage() {
 
   const fetched = true;
   const [submitting, setSubmitting] = useState(false);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
   const [headlineIndex, setHeadlineIndex] = useState(0);
   const methods = useForm<LoginForm>({
-    defaultValues: { username: '', password: '' },
+    defaultValues: { username: '', password: '', twoFactorCode: '' },
   });
   const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage());
+
+  useEffect(() => {
+    let active = true;
+    void HttpUtil.get<boolean>('/getTwoFactorEnable', undefined, { silent: true })
+      .then((msg) => {
+        if (active && msg?.success && msg.obj === true) {
+          setTwoFactorEnabled(true);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const headlineWords = useMemo(() => [t('pages.login.hello'), t('pages.login.title')], [t]);
 
@@ -64,11 +80,18 @@ export default function LoginPage() {
   const onSubmit = useCallback(async (values: LoginForm) => {
     setSubmitting(true);
     try {
-      const msg = await HttpUtil.post('/login', values);
+      const payload = {
+        username: values.username,
+        password: values.password,
+        ...(values.twoFactorCode?.trim() ? { twoFactorCode: values.twoFactorCode.trim() } : {}),
+      };
+      const msg = await HttpUtil.post<{ twoFactorRequired?: boolean }>('/login', payload);
       if (msg.success) {
         // Security warnings reappear after every fresh sign-in.
         localStorage.removeItem('lumen-settings-security-alert-dismissed');
         window.location.href = basePath + 'panel/';
+      } else if (msg.obj?.twoFactorRequired) {
+        setTwoFactorEnabled(true);
       }
     } finally {
       setSubmitting(false);
@@ -213,6 +236,19 @@ export default function LoginPage() {
                         placeholder={t('password')}
                       />
                     </FormField>
+
+                    {twoFactorEnabled && (
+                      <FormField name="twoFactorCode" label={t('pages.login.twoFactorCode')}>
+                        <Input
+                          prefix={<SafetyOutlined aria-hidden />}
+                          autoComplete="one-time-code"
+                          inputMode="numeric"
+                          maxLength={6}
+                          size="large"
+                          placeholder={t('pages.login.twoFactorCodePlaceholder')}
+                        />
+                      </FormField>
+                    )}
 
                     <Form.Item className="submit-row">
                       <Button

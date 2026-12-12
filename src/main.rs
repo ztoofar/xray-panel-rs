@@ -22,6 +22,7 @@ mod panel_update;
 mod service;
 mod state;
 mod sys;
+mod totp;
 mod traffic;
 mod updates;
 mod web;
@@ -54,6 +55,20 @@ fn main() -> anyhow::Result<()> {
         );
         return Ok(());
     }
+    if std::env::args().skip(1).any(|arg| arg == "--disable-2fa") {
+        let db_path = resolve_cli_db_path();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .context("创建 Tokio 运行时失败")?;
+        runtime.block_on(async {
+            let db = db::init(&db_path).await?;
+            totp::disable(&db).await?;
+            println!("已关闭面板两步验证（2FA），数据库：{}", db_path.display());
+            Ok::<(), anyhow::Error>(())
+        })?;
+        return Ok(());
+    }
     let cfg = Config::from_env()?;
     let panel_logs = init_tracing(&cfg);
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -66,6 +81,34 @@ fn main() -> anyhow::Result<()> {
 
 fn is_version_arg(arg: &str) -> bool {
     matches!(arg, "--version" | "-V")
+}
+
+/// Resolve the SQLite database path for CLI maintenance commands like
+/// `--disable-2fa`: check `PANEL_DB`, then `/etc/xray-panel.env`, then the
+/// standard systemd default `/etc/xray-panel/panel.db` when it exists.
+fn resolve_cli_db_path() -> std::path::PathBuf {
+    if let Ok(raw) = std::env::var("PANEL_DB") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            return std::path::PathBuf::from(trimmed);
+        }
+    }
+    if let Ok(env_text) = std::fs::read_to_string("/etc/xray-panel.env") {
+        for line in env_text.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix("PANEL_DB=") {
+                let value = rest.trim().trim_matches('"').trim_matches('\'');
+                if !value.is_empty() {
+                    return std::path::PathBuf::from(value);
+                }
+            }
+        }
+    }
+    let default_linux = std::path::PathBuf::from("/etc/xray-panel/panel.db");
+    if default_linux.exists() {
+        return default_linux;
+    }
+    std::path::PathBuf::from("xray-panel.db")
 }
 
 fn init_tracing(cfg: &Config) -> PanelLogBuffer {

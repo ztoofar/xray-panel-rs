@@ -2,6 +2,12 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.61] - 2026-12-12
+
+### Added
+- 新增两步验证（2FA / RFC 6238 TOTP）：零外部依赖纯 Rust 实现，兼容 Google Authenticator / 1Password / Bitwarden 等验证器；支持在「设置 → 安全」扫码绑定与关闭，登录页自动检测并校验 6 位动态验证码。
+- 支持两种服务器应急关闭 2FA 方式（防止丢失验证器无法登录）：命令行直接执行 `sudo /usr/local/bin/xray-panel-rs --disable-2fa` 立即关闭，或在 `/etc/xray-panel.env` 中设置 `PANEL_DISABLE_2FA=1` 重启绕过。
+
 ## [0.2.60] - 2026-12-12
 
 ### Changed

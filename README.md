@@ -71,6 +71,7 @@ curl -fsSL https://raw.githubusercontent.com/ztoofar/xray-panel-rs/main/install.
 | `PANEL_SECURE_COOKIE` | `false` | 经 HTTPS 反向代理访问时设为 `true` |
 | `PANEL_WORKERS` | `2` | Tokio 工作线程数 |
 | `PANEL_MEMLOG_SECS` | `300` | 内存快照间隔（秒），`0` 关闭 |
+| `PANEL_DISABLE_2FA` | `false` | 设为 `1` / `true` 时应急跳过两步验证（也可运行 `xray-panel-rs --disable-2fa` 永久关闭） |
 | `XRAY_BIN` / `XRAY_CONFIG` | `/usr/local/bin/xray` 等 | Xray 路径与托管配置路径 |
 
 ## 安全提示

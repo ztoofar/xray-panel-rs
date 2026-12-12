@@ -1,13 +1,13 @@
 use axum::{
     extract::{Request, State},
-    Json,
+    Extension, Json,
 };
 use serde_json::{json, Value};
 
 use crate::{
     api::compat::{coerce_form_value, fail, ok, read_params, stored_settings, template_string},
-    auth::{self, SESSION_TTL},
-    db,
+    auth::{self, AuthCtx, SESSION_TTL},
+    db::{self, models::now},
     error::AppResult,
     state::AppState,
 };
@@ -334,4 +334,89 @@ pub async fn setting_restart_panel() -> Json<Value> {
         std::process::exit(1);
     });
     ok(Value::Null)
+}
+
+pub async fn setting_2fa_status(State(state): State<AppState>) -> Json<Value> {
+    let (enabled, _) = crate::totp::load_state(&state.db).await;
+    ok(json!({
+        "enabled": enabled,
+        "disabledByEnv": state.cfg.disable_2fa,
+    }))
+}
+
+pub async fn setting_2fa_setup(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<AuthCtx>,
+) -> AppResult<Json<Value>> {
+    let username = db::users::get(&state.db, ctx.user_id)
+        .await?
+        .map(|u| u.username)
+        .unwrap_or_else(|| "admin".into());
+    let secret = crate::totp::generate_secret();
+    let uri = crate::totp::otpauth_uri(&username, &secret);
+    Ok(ok(json!({
+        "secret": secret,
+        "uri": uri,
+        "username": username,
+    })))
+}
+
+pub async fn setting_2fa_enable(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<AuthCtx>,
+    req: Request,
+) -> AppResult<Json<Value>> {
+    let params = read_params(req).await?;
+    let current_password = params.get("currentPassword").cloned().unwrap_or_default();
+    let raw_secret = params.get("secret").cloned().unwrap_or_default();
+    let code = params.get("code").cloned().unwrap_or_default();
+
+    let Some(user) = db::users::get(&state.db, ctx.user_id).await? else {
+        return Ok(fail("当前用户不存在"));
+    };
+    if !auth::verify_password(&current_password, &user.password_hash) {
+        return Ok(fail("当前密码错误"));
+    }
+    let Some(secret) = crate::totp::normalize_secret(&raw_secret) else {
+        return Ok(fail("两步验证密钥格式无效"));
+    };
+    if !crate::totp::verify_code(&secret, &code, now()) {
+        return Ok(fail("两步验证码错误，请检查手机与服务器时间是否同步"));
+    }
+    crate::totp::enable(&state.db, &secret)
+        .await
+        .map_err(crate::error::AppError::Internal)?;
+    tracing::info!(username = %user.username, "2FA enabled");
+    Ok(ok(json!({ "enabled": true })))
+}
+
+pub async fn setting_2fa_disable(
+    State(state): State<AppState>,
+    Extension(ctx): Extension<AuthCtx>,
+    req: Request,
+) -> AppResult<Json<Value>> {
+    let params = read_params(req).await?;
+    let current_password = params.get("currentPassword").cloned().unwrap_or_default();
+    let code = params.get("code").cloned().unwrap_or_default();
+
+    let Some(user) = db::users::get(&state.db, ctx.user_id).await? else {
+        return Ok(fail("当前用户不存在"));
+    };
+    if !auth::verify_password(&current_password, &user.password_hash) {
+        return Ok(fail("当前密码错误"));
+    }
+    let (enabled, secret) = crate::totp::load_state(&state.db).await;
+    if enabled && !state.cfg.disable_2fa {
+        let valid = secret
+            .as_deref()
+            .is_some_and(|s| crate::totp::verify_code(s, &code, now()));
+        if !valid {
+            return Ok(fail("两步验证码错误"));
+        }
+    }
+    crate::totp::disable(&state.db)
+        .await
+        .map_err(crate::error::AppError::Internal)?;
+    tracing::info!(username = %user.username, "2FA disabled");
+    Ok(ok(json!({ "enabled": false })))
 }

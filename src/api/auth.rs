@@ -23,6 +23,8 @@ const WINDOW_SECS: i64 = 60;
 pub struct LoginBody {
     pub username: String,
     pub password: String,
+    #[serde(default, alias = "twoFactorCode")]
+    pub two_factor_code: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +64,30 @@ pub async fn login(
         crate::notify::spawn_failed_login(state.clone(), real_ip, body.username.trim(), "面板登录");
         return Err(AppError::Unauthorized);
     };
+
+    if !state.cfg.disable_2fa {
+        let (enabled, secret) = crate::totp::load_state(&state.db).await;
+        if enabled {
+            let code = body.two_factor_code.as_deref().unwrap_or("").trim();
+            if code.is_empty() {
+                return Err(AppError::BadRequest("需要输入两步验证码".into()));
+            }
+            let valid = secret
+                .as_deref()
+                .is_some_and(|s| crate::totp::verify_code(s, code, now()));
+            if !valid {
+                tracing::warn!(username = ?user.username, %ip, "panel login 2FA failed");
+                record_failure(&state, ip).await;
+                crate::notify::spawn_failed_login(
+                    state.clone(),
+                    real_ip,
+                    &user.username,
+                    "两步验证失败",
+                );
+                return Err(AppError::Unauthorized);
+            }
+        }
+    }
 
     clear_failures(&state, ip).await;
     let (cookie, csrf) = new_session(&state, user.id).await?;

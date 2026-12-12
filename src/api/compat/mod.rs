@@ -113,6 +113,14 @@ pub async fn csrf_token(State(state): State<AppState>, headers: HeaderMap) -> Re
     response
 }
 
+pub async fn get_two_factor_enable(State(state): State<AppState>) -> Json<Value> {
+    if state.cfg.disable_2fa {
+        return ok(json!(false));
+    }
+    let (enabled, _) = crate::totp::load_state(&state.db).await;
+    ok(json!(enabled))
+}
+
 pub async fn login(
     State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
@@ -157,6 +165,44 @@ pub async fn login(
         crate::notify::spawn_failed_login(state.clone(), real_ip, username.trim(), "兼容登录");
         return fail("用户名或密码错误").into_response();
     };
+    if !state.cfg.disable_2fa {
+        let (enabled, secret) = crate::totp::load_state(&state.db).await;
+        if enabled {
+            let code = params
+                .get("twoFactorCode")
+                .or_else(|| params.get("loginSecret"))
+                .map(|v| v.trim())
+                .unwrap_or("");
+            if code.is_empty() {
+                return Json(json!({
+                    "success": false,
+                    "msg": "请输入两步验证码",
+                    "obj": { "twoFactorRequired": true },
+                }))
+                .into_response();
+            }
+            let valid = secret
+                .as_deref()
+                .is_some_and(|s| crate::totp::verify_code(s, code, now()));
+            if !valid {
+                tracing::warn!(username = ?user.username, %ip, "compat login 2FA failed");
+                super::auth::record_failure(&state, ip).await;
+                crate::notify::spawn_failed_login(
+                    state.clone(),
+                    real_ip,
+                    &user.username,
+                    "两步验证失败",
+                );
+                return Json(json!({
+                    "success": false,
+                    "msg": "两步验证码错误",
+                    "obj": { "twoFactorRequired": true },
+                }))
+                .into_response();
+            }
+        }
+    }
+
     super::auth::clear_failures(&state, ip).await;
 
     let csrf = auth::cookie(&headers, CSRF_COOKIE)

@@ -18,6 +18,9 @@ pub struct Config {
     pub init_password: Option<String>,
     pub workers: usize,
     pub secure_cookie: bool,
+    /// Server-side emergency switch (`PANEL_DISABLE_2FA=1`) to bypass 2FA if
+    /// the administrator loses their authenticator device.
+    pub disable_2fa: bool,
 }
 
 impl Config {
@@ -58,6 +61,9 @@ impl Config {
             init_password: env::var("PANEL_PASSWORD").ok().filter(|v| !v.is_empty()),
             workers,
             secure_cookie: env::var("PANEL_SECURE_COOKIE")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false),
+            disable_2fa: env::var("PANEL_DISABLE_2FA")
                 .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
                 .unwrap_or(false),
         })

@@ -9,7 +9,8 @@ pub use crypto::{
     server_remote_cert_hash,
 };
 pub use settings::{
-    default_json_config, factory_defaults, setting_all, setting_defaults, setting_restart_panel,
+    default_json_config, factory_defaults, setting_2fa_disable, setting_2fa_enable,
+    setting_2fa_setup, setting_2fa_status, setting_all, setting_defaults, setting_restart_panel,
     setting_update, setting_update_user,
 };
 

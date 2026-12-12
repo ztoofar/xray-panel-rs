@@ -33,6 +33,7 @@ pub fn router(state: AppState) -> Router {
         .route("/csrf-token", get(compat::csrf_token))
         .route("/panel/csrf-token", get(compat::csrf_token))
         .route("/login", get(web::login_page).post(compat::login))
+        .route("/getTwoFactorEnable", get(compat::get_two_factor_enable))
         .route("/settings", get(web::settings_page))
         .route("/logout", post(compat::logout));
 
@@ -153,6 +154,22 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/panel/api/setting/updateUser",
             post(compat::setting_update_user),
+        )
+        .route(
+            "/panel/api/setting/2fa/status",
+            get(compat::setting_2fa_status),
+        )
+        .route(
+            "/panel/api/setting/2fa/setup",
+            post(compat::setting_2fa_setup),
+        )
+        .route(
+            "/panel/api/setting/2fa/enable",
+            post(compat::setting_2fa_enable),
+        )
+        .route(
+            "/panel/api/setting/2fa/disable",
+            post(compat::setting_2fa_disable),
         )
         .route(
             "/panel/api/setting/restartPanel",
