@@ -1,0 +1,64 @@
+name: Build Android APK (Rust / Dioxus)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "mobile-android/**"
+      - ".github/workflows/android-apk.yml"
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-android
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain & Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK & Platform 34
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+          echo "NDK_HOME=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install Dioxus CLI (dx)
+        run: |
+          curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+          cargo binstall dioxus-cli --no-confirm
+
+      - name: Run Rust unit tests
+        run: cargo test --no-default-features
+
+      - name: Bundle Android APK (release)
+        run: |
+          dx bundle --platform android --release --features mobile --no-default-features
+
+      - name: Collect APK artifact
+        run: |
+          mkdir -p ../dist-android
+          find target/dx -name "*.apk" -exec cp {} ../dist-android/ \;
+          ls -lh ../dist-android
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumen-panel-android-apk
+          path: dist-android/*.apk
+          if-no-files-found: error

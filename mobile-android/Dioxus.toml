@@ -1,0 +1,14 @@
+[application]
+name = "Lumen Panel"
+default_platform = "mobile"
+
+[bundle]
+identifier = "io.lumenpanel.android"
+publisher = "Lumen Panel"
+short_description = "Lumen Xray Control Panel for Android"
+long_description = "Pure Rust Android control panel for Lumen Panel (xray-panel-rs)"
+
+[android]
+sdk_version = 34
+min_sdk_version = 24
+target_sdk_version = 34
