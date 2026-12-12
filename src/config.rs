@@ -9,7 +9,10 @@ pub struct Config {
     pub panel_log_dir: PathBuf,
     pub xray_bin: PathBuf,
     pub xray_config: PathBuf,
-    pub xray_log_file: PathBuf,
+    /// Optional explicit single-file override for Xray stdout/stderr capture.
+    /// When `None`, the supervisor writes daily rotated `xray-YYYY-MM-DD.log`
+    /// files inside `panel_log_dir`.
+    pub xray_log_file: Option<PathBuf>,
     pub xray_api_addr: String,
     pub init_username: String,
     pub init_password: Option<String>,
@@ -33,28 +36,12 @@ impl Config {
         let db_path: PathBuf = env::var("PANEL_DB")
             .unwrap_or_else(|_| "xray-panel.db".into())
             .into();
-        let panel_log_dir = env::var("PANEL_LOG_DIR")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                db_path
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .map(|parent| parent.join("panel-logs"))
-                    .unwrap_or_else(|| PathBuf::from("panel-logs"))
-            });
+        let panel_log_dir = resolve_panel_log_dir(&db_path);
         let xray_log_file = env::var("PANEL_XRAY_LOG")
             .ok()
-            .filter(|value| !value.trim().is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                db_path
-                    .parent()
-                    .filter(|parent| !parent.as_os_str().is_empty())
-                    .map(|parent| parent.join("xray.log"))
-                    .unwrap_or_else(|| PathBuf::from("xray.log"))
-            });
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
         Ok(Self {
             listen,
             db_path,
@@ -86,5 +73,75 @@ impl Config {
             .next()
             .and_then(|p| p.parse().ok())
             .unwrap_or(10085)
+    }
+
+    /// Current path where Xray stdout/stderr is persisted (either the explicit
+    /// single-file override or today's daily rotated file in `panel_log_dir`).
+    pub fn active_xray_log_path(&self) -> PathBuf {
+        match &self.xray_log_file {
+            Some(path) => path.clone(),
+            None => crate::panel_log::PanelFileLog::daily_path(
+                &self.panel_log_dir,
+                crate::xray::XRAY_LOG_PREFIX,
+            ),
+        }
+    }
+}
+
+fn resolve_panel_log_dir(db_path: &std::path::Path) -> PathBuf {
+    resolve_panel_log_dir_with(
+        db_path,
+        env::var("PANEL_LOG_DIR").ok().as_deref(),
+        env::var("LOGS_DIRECTORY").ok().as_deref(),
+    )
+}
+
+fn resolve_panel_log_dir_with(
+    db_path: &std::path::Path,
+    explicit: Option<&str>,
+    systemd_logs_dir: Option<&str>,
+) -> PathBuf {
+    if let Some(dir) = explicit.map(str::trim).filter(|value| !value.is_empty()) {
+        return PathBuf::from(dir);
+    }
+    // systemd populates LOGS_DIRECTORY when LogsDirectory= is configured;
+    // colon-separated when multiple directories are declared.
+    if let Some(dir) = systemd_logs_dir
+        .and_then(|raw| raw.split(':').next())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return PathBuf::from(dir);
+    }
+    db_path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .map(|parent| parent.join("panel-logs"))
+        .unwrap_or_else(|| PathBuf::from("panel-logs"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn panel_log_dir_prefers_explicit_then_systemd_then_db_sibling() {
+        let db = PathBuf::from("/etc/xray-panel/panel.db");
+        assert_eq!(
+            resolve_panel_log_dir_with(&db, Some("/custom/logs"), Some("/var/log/xray-panel")),
+            PathBuf::from("/custom/logs")
+        );
+        assert_eq!(
+            resolve_panel_log_dir_with(&db, Some("  "), Some("/var/log/xray-panel")),
+            PathBuf::from("/var/log/xray-panel")
+        );
+        assert_eq!(
+            resolve_panel_log_dir_with(&db, None, Some("/var/log/xray-panel:/var/log/other")),
+            PathBuf::from("/var/log/xray-panel")
+        );
+        assert_eq!(
+            resolve_panel_log_dir_with(&db, None, None),
+            PathBuf::from("/etc/xray-panel/panel-logs")
+        );
     }
 }

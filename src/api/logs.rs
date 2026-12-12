@@ -44,7 +44,7 @@ pub async fn xray_payload(state: &AppState, file: &str, limit: usize) -> Value {
         Some(path) => match tail_lines(path, limit).await {
             Some(file_lines) => {
                 exists = true;
-                if kind == "error" && !same_log_path(path, &state.cfg.xray_log_file) {
+                if kind == "error" && !same_log_path(path, &state.cfg.active_xray_log_path()) {
                     let proc_entries = process_entries(state).await;
                     merge_error_and_process_lines(file_lines, proc_entries, limit)
                 } else {

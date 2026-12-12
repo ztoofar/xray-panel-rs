@@ -152,6 +152,14 @@ impl PanelFileLog {
         }
     }
 
+    pub fn daily_path(dir: &Path, prefix: &str) -> PathBuf {
+        let date = Utc::now()
+            .with_timezone(&china_offset())
+            .format("%Y-%m-%d")
+            .to_string();
+        dir.join(format!("{prefix}{date}.log"))
+    }
+
     pub fn write_line(&self, line: &str) {
         let date = Utc::now()
             .with_timezone(&china_offset())

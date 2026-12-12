@@ -223,7 +223,7 @@ async fn apply_saved_runtime(mut cfg: Config, db: &db::Db) -> Config {
         cfg.xray_config = config;
     }
     if let Some(log_file) = path("xrayLogFile") {
-        cfg.xray_log_file = log_file;
+        cfg.xray_log_file = Some(log_file);
     }
     if let Some(api) = settings
         .get("xrayApiAddr")

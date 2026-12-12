@@ -1,6 +1,7 @@
 use std::{
     collections::VecDeque,
-    path::Path,
+    io::Write,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -12,12 +13,18 @@ use std::{
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use tokio::{
-    io::{AsyncBufReadExt, AsyncRead, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, BufReader},
     process::{Child, Command},
     sync::{mpsc, oneshot, Mutex},
 };
 
-use crate::{config::Config, db::models::now};
+use crate::{config::Config, db::models::now, panel_log::PanelFileLog};
+
+/// Daily log file prefix for Xray process stdout/stderr inside `panel_log_dir`.
+pub const XRAY_LOG_PREFIX: &str = "xray-";
+/// Size cap for explicit single-file `PANEL_XRAY_LOG` / `xrayLogFile` overrides
+/// before rotating to `<file>.1`.
+const MAX_SINGLE_XRAY_LOG_BYTES: u64 = 20 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XrayLogEntry {
@@ -150,7 +157,9 @@ async fn run_supervisor(
     let mut backoff = Duration::from_secs(2);
     let mut stopping = false;
 
-    match start_child(&cfg, &logs, &generation, &start_epoch, &mut status).await {
+    let sink = XrayLogSink::from_config(&cfg);
+
+    match start_child(&cfg, &logs, &sink, &generation, &start_epoch, &mut status).await {
         Ok(started) => child = Some(started),
         Err(err) => {
             status.last_error = Some(err.to_string());
@@ -175,6 +184,7 @@ async fn run_supervisor(
                         let result = restart_child(
                             &cfg,
                             &logs,
+                            &sink,
                             &generation,
                             &start_epoch,
                             &mut child,
@@ -219,7 +229,7 @@ async fn run_supervisor(
                     && restart_at.is_some_and(|at| Instant::now() >= at)
                 {
                     restart_at = None;
-                    match start_child(&cfg, &logs, &generation, &start_epoch, &mut status).await {
+                    match start_child(&cfg, &logs, &sink, &generation, &start_epoch, &mut status).await {
                         Ok(started) => {
                             child = Some(started);
                             status.restarts += 1;
@@ -241,6 +251,7 @@ async fn run_supervisor(
 async fn restart_child(
     cfg: &Config,
     logs: &LogBuffer,
+    sink: &XrayLogSink,
     generation: &AtomicU64,
     start_epoch: &AtomicU64,
     child: &mut Option<Child>,
@@ -249,7 +260,7 @@ async fn restart_child(
     stop_child(child, generation).await;
     status.running = false;
     status.pid = None;
-    match start_child(cfg, logs, generation, start_epoch, status).await {
+    match start_child(cfg, logs, sink, generation, start_epoch, status).await {
         Ok(started) => {
             *child = Some(started);
             Ok(())
@@ -264,6 +275,7 @@ async fn restart_child(
 async fn start_child(
     cfg: &Config,
     logs: &LogBuffer,
+    sink: &XrayLogSink,
     generation: &AtomicU64,
     start_epoch: &AtomicU64,
     status: &mut XrayStatus,
@@ -286,10 +298,10 @@ async fn start_child(
         .with_context(|| format!("spawn {}", cfg.xray_bin.display()))?;
 
     if let Some(stdout) = started.stdout.take() {
-        spawn_log_reader(stdout, logs.clone(), "stdout", cfg.xray_log_file.clone());
+        spawn_log_reader(stdout, logs.clone(), "stdout", sink.clone());
     }
     if let Some(stderr) = started.stderr.take() {
-        spawn_log_reader(stderr, logs.clone(), "stderr", cfg.xray_log_file.clone());
+        spawn_log_reader(stderr, logs.clone(), "stderr", sink.clone());
     }
 
     status.running = true;
@@ -311,7 +323,7 @@ async fn start_child(
         }
         buffer.push_back(XrayLogEntry::now(started_line.clone()));
     }
-    append_log_line(&cfg.xray_log_file, &started_line).await;
+    sink.write_line(&started_line);
     Ok(started)
 }
 
@@ -327,28 +339,90 @@ fn bump_generation(generation: &AtomicU64) {
     generation.fetch_add(1, Ordering::Relaxed);
 }
 
-fn spawn_log_reader<R>(
-    reader: R,
-    logs: LogBuffer,
-    stream: &'static str,
-    log_file: std::path::PathBuf,
-) where
+#[derive(Clone)]
+enum XrayLogSink {
+    /// Default: daily rotated `xray-YYYY-MM-DD.log` inside `panel_log_dir`
+    /// with 14-day retention, shared across stdout/stderr readers.
+    Daily(Arc<PanelFileLog>),
+    /// Explicit single-file override (`PANEL_XRAY_LOG` / `xrayLogFile`),
+    /// serialized with a mutex and rotated to `<file>.1` at `max_bytes`.
+    Single {
+        path: PathBuf,
+        max_bytes: u64,
+        lock: Arc<std::sync::Mutex<()>>,
+    },
+}
+
+impl XrayLogSink {
+    fn from_config(cfg: &Config) -> Self {
+        match &cfg.xray_log_file {
+            Some(path) => Self::Single {
+                path: path.clone(),
+                max_bytes: MAX_SINGLE_XRAY_LOG_BYTES,
+                lock: Arc::new(std::sync::Mutex::new(())),
+            },
+            None => Self::Daily(Arc::new(PanelFileLog::with_prefix(
+                cfg.panel_log_dir.clone(),
+                XRAY_LOG_PREFIX,
+            ))),
+        }
+    }
+
+    fn write_line(&self, line: &str) {
+        match self {
+            Self::Daily(log) => log.write_line(line),
+            Self::Single {
+                path,
+                max_bytes,
+                lock,
+            } => {
+                let _guard = match lock.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                write_rotating_single_file(path, *max_bytes, line);
+            }
+        }
+    }
+}
+
+fn write_rotating_single_file(path: &Path, max_bytes: u64, line: &str) {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    if let Ok(meta) = std::fs::metadata(path) {
+        if meta.len() >= max_bytes {
+            let backup = rotated_backup_path(path);
+            let _ = std::fs::remove_file(&backup);
+            let _ = std::fs::rename(path, &backup);
+        }
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+fn rotated_backup_path(path: &Path) -> PathBuf {
+    let mut os = path.as_os_str().to_os_string();
+    os.push(".1");
+    PathBuf::from(os)
+}
+
+fn spawn_log_reader<R>(reader: R, logs: LogBuffer, stream: &'static str, sink: XrayLogSink)
+where
     R: AsyncRead + Unpin + Send + 'static,
 {
     tokio::spawn(async move {
-        let mut file = tokio::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&log_file)
-            .await
-            .ok();
         let mut lines = BufReader::new(reader).lines();
         while let Ok(Some(line)) = lines.next_line().await {
             let formatted = format!("[{stream}] {line}");
-            if let Some(file) = file.as_mut() {
-                let _ = file.write_all(formatted.as_bytes()).await;
-                let _ = file.write_all(b"\n").await;
-            }
+            sink.write_line(&formatted);
             {
                 let mut buffer = logs.lock().await;
                 if buffer.len() >= MAX_LOG_LINES {
@@ -363,18 +437,6 @@ fn spawn_log_reader<R>(
             }
         }
     });
-}
-
-async fn append_log_line(path: &Path, line: &str) {
-    if let Ok(mut file) = tokio::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .await
-    {
-        let _ = file.write_all(line.as_bytes()).await;
-        let _ = file.write_all(b"\n").await;
-    }
 }
 
 async fn probe_version(cfg: &Config) -> Option<String> {
@@ -533,5 +595,27 @@ mod tests {
             .expect("name");
         assert!(name.starts_with("config.json.tmp-"));
         assert!(name.ends_with(".json"));
+    }
+
+    #[test]
+    fn single_file_xray_log_rotates_when_cap_is_reached() {
+        let dir =
+            std::env::temp_dir().join(format!("xray-panel-single-log-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("xray.log");
+        let backup = super::rotated_backup_path(&path);
+
+        super::write_rotating_single_file(&path, 16, "0123456789abcdef");
+        assert!(path.exists());
+        assert!(!backup.exists());
+
+        super::write_rotating_single_file(&path, 16, "after-rotate");
+        assert!(backup.exists());
+        let old = std::fs::read_to_string(&backup).unwrap();
+        let current = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(old.trim(), "0123456789abcdef");
+        assert_eq!(current.trim(), "after-rotate");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

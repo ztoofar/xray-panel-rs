@@ -52,7 +52,12 @@ pub async fn setting_all(State(state): State<AppState>) -> AppResult<Json<Value>
         "xrayBin": state.cfg.xray_bin.to_string_lossy(),
         "xrayConfig": state.cfg.xray_config.to_string_lossy(),
         "xrayApiAddr": state.cfg.xray_api_addr,
-        "xrayLogFile": state.cfg.xray_log_file.to_string_lossy(),
+        "xrayLogFile": state
+            .cfg
+            .xray_log_file
+            .as_deref()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default(),
         "secureCookie": state.cfg.secure_cookie,
         "sessionMaxAge": SESSION_TTL / 60,
         "pageSize": 25,
@@ -359,7 +364,8 @@ pub async fn server_logs(
         }
         _ => {}
     }
-    if let Some(lines) = logs::tail_lines(&state.cfg.xray_log_file, limit).await {
+    let active_xray_log = state.cfg.active_xray_log_path();
+    if let Some(lines) = logs::tail_lines(&active_xray_log, limit).await {
         if !lines.is_empty() {
             return ok(Value::Array(lines.into_iter().map(Value::String).collect()));
         }

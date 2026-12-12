@@ -2,6 +2,12 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.57] - 2026-12-12
+
+### Changed
+- 按 Linux FHS 与 systemd 规范统一日志目录至 `/var/log/xray-panel/`：systemd 服务新增 `LogsDirectory=xray-panel`（优先读取 `PANEL_LOG_DIR` 与 systemd `LOGS_DIRECTORY`），并在 `ReadWritePaths` 放行 `-/var/log/xray` 以兼容将 Xray `log.error`/`log.access` 配置在标准日志目录。
+- Xray 进程输出捕获默认接入统一日志目录按日轮转（`xray-YYYY-MM-DD.log`，UTC+8 保留 14 天且加锁防并发交错）；显式配置 `PANEL_XRAY_LOG` / `xrayLogFile` 单文件时自动在达到 20 MiB 后滚存为 `.1` 并截断，防止长期运行撑爆磁盘。
+
 ## [0.2.56] - 2026-12-12
 
 ### Fixed

@@ -8,4 +8,4 @@ pub mod subscription;
 pub mod supervisor;
 
 pub use stats::{OnlineUser, StatsClient};
-pub use supervisor::{LogBuffer, XrayHandle, XrayLogEntry};
+pub use supervisor::{LogBuffer, XrayHandle, XrayLogEntry, XRAY_LOG_PREFIX};

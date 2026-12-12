@@ -7,7 +7,10 @@ Wants=network-online.target
 Type=simple
 Environment=PANEL_SYSTEMD=1
 EnvironmentFile=/etc/xray-panel.env
-# Relative defaults (PANEL_DB/PANEL_XRAY_LOG) must not land in /.
+# Standard FHS log directory (/var/log/xray-panel); systemd sets LOGS_DIRECTORY.
+LogsDirectory=xray-panel
+LogsDirectoryMode=0750
+# Relative defaults (PANEL_DB) must not land in /.
 WorkingDirectory=/etc/xray-panel
 ExecStart=/usr/local/bin/xray-panel-rs
 Restart=on-failure
@@ -15,9 +18,9 @@ RestartSec=3
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
-# Xray binary replacement, the default geofile location (/usr/local/share/xray)
-# and the legacy geofile location (the XRAY_BIN directory).
-ReadWritePaths=/etc/xray-panel /usr/local/etc/xray /usr/local/bin /usr/local/share/xray
+# Xray binary replacement, the default geofile location (/usr/local/share/xray),
+# legacy geofile location (XRAY_BIN dir), and optional /var/log/xray for Xray's own logs.
+ReadWritePaths=/etc/xray-panel /usr/local/etc/xray /usr/local/bin /usr/local/share/xray -/var/log/xray
 UMask=0077
 
 [Install]

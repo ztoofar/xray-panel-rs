@@ -69,5 +69,6 @@ jobs:
           body: |
             ## 更新内容
 
-            - 修复配置了 Xray 错误日志文件（`log.error`）时，面板 Xray 错误日志视图遗漏进程 `stdout`/`stderr` 输出（如启动阶段的 Shadowsocks 弃用警告与启动期错误）的问题，现在按时间顺序自动合并展示并去重
+            - 按 Linux FHS 与 systemd 规范统一日志目录至 `/var/log/xray-panel/`，systemd 新增 `LogsDirectory=xray-panel` 并放行 `-/var/log/xray`
+            - Xray 进程输出捕获默认按日轮转（`xray-YYYY-MM-DD.log`，保留 14 天）；显式指定的单文件 `PANEL_XRAY_LOG` / `xrayLogFile` 自动在 20 MiB 时滚存轮转防止爆盘
 
