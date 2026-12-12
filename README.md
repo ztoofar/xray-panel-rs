@@ -83,6 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/ztoofar/xray-panel-rs/main/install.
 
 ```sh
 sudo install -d -m 0750 /etc/xray-panel
+sudo install -d -m 0750 /var/log/xray-panel
 sudo install -d -m 0750 /usr/local/etc/xray
 sudo install -d -m 0750 /usr/local/share/xray
 sudo install -m 0755 target/release/xray-panel-rs /usr/local/bin/xray-panel-rs
@@ -116,6 +117,22 @@ GitHub Releases 下载 tar.gz，使用 GitHub 为资产计算的 SHA-256 digest 
 ```sh
 ... | sudo PANEL_FORCE=1 bash
 ```
+
+## 卸载
+
+一键卸载面板（停止并移除 systemd 服务、主程序、日志目录 `/var/log/xray-panel`、数据目录 `/etc/xray-panel` 与 `/etc/xray-panel.env`，默认保留 Xray 核心与配置）：
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ztoofar/xray-panel-rs/main/install.sh \
+  | sudo bash -s -- uninstall
+```
+
+可选参数：
+
+| 参数 / 变量 | 说明 |
+| --- | --- |
+| `--keep-data` / `KEEP_DATA=1` | 卸载时保留 `/etc/xray-panel` 数据库与 `/etc/xray-panel.env` |
+| `--purge-xray` / `PURGE_XRAY=1` | 连同 `/usr/local/bin/xray`、`/usr/local/etc/xray` 与 `/usr/local/share/xray` 一并删除 |
 
 ## 配置
 
