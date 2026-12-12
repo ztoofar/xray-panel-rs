@@ -2,6 +2,11 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.56] - 2026-12-12
+
+### Fixed
+- 修复配置了 Xray 错误日志文件（`log.error`）时，面板 Xray 错误日志视图仅读取文件而遗漏进程 `stdout`/`stderr` 输出的问题（如 Xray 启动加载阶段打印的 Shadowsocks 弃用警告 `common/errors: The feature Shadowsocks ... is deprecated` 及启动期错误）；现在自动按时间顺序合并进程输出与错误日志文件并去重，且在日志文件缺失时回退展示进程输出。
+
 ## [0.2.55] - 2026-12-11
 
 ### Reverted

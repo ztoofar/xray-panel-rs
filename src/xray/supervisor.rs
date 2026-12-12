@@ -19,7 +19,27 @@ use tokio::{
 
 use crate::{config::Config, db::models::now};
 
-pub type LogBuffer = Arc<Mutex<VecDeque<String>>>;
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XrayLogEntry {
+    pub line: String,
+    /// Host local timestamp formatted like Xray's own error log
+    /// (`YYYY/MM/DD HH:MM:SS.ffffff`) so process output without an embedded
+    /// timestamp still interleaves accurately with `log.error`.
+    pub captured_at: String,
+}
+
+impl XrayLogEntry {
+    pub fn now(line: String) -> Self {
+        Self {
+            line,
+            captured_at: chrono::Local::now()
+                .format("%Y/%m/%d %H:%M:%S%.6f")
+                .to_string(),
+        }
+    }
+}
+
+pub type LogBuffer = Arc<Mutex<VecDeque<XrayLogEntry>>>;
 const MAX_LOG_LINES: usize = 500;
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -289,7 +309,7 @@ async fn start_child(
         if buffer.len() >= MAX_LOG_LINES {
             buffer.pop_front();
         }
-        buffer.push_back(started_line.clone());
+        buffer.push_back(XrayLogEntry::now(started_line.clone()));
     }
     append_log_line(&cfg.xray_log_file, &started_line).await;
     Ok(started)
@@ -334,7 +354,7 @@ fn spawn_log_reader<R>(
                 if buffer.len() >= MAX_LOG_LINES {
                     buffer.pop_front();
                 }
-                buffer.push_back(formatted);
+                buffer.push_back(XrayLogEntry::now(formatted));
             }
             if stream == "stderr" {
                 tracing::warn!(target: "xray", "{}", line);

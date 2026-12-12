@@ -69,5 +69,5 @@ jobs:
           body: |
             ## 更新内容
 
-            - 恢复 `v0.2.53` 原有的深海蓝 + 青色主题视觉样式（Dark / Ultra Dark / Light）
+            - 修复配置了 Xray 错误日志文件（`log.error`）时，面板 Xray 错误日志视图遗漏进程 `stdout`/`stderr` 输出（如启动阶段的 Shadowsocks 弃用警告与启动期错误）的问题，现在按时间顺序自动合并展示并去重
 

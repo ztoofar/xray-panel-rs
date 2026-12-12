@@ -370,8 +370,7 @@ pub async fn server_logs(
         buffer
             .iter()
             .skip(skip)
-            .cloned()
-            .map(Value::String)
+            .map(|entry| Value::String(entry.line.clone()))
             .collect(),
     ))
 }

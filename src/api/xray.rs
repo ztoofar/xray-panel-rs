@@ -90,6 +90,10 @@ pub async fn logs(State(state): State<AppState>, Query(query): Query<LogQuery>) 
     let limit = query.limit.unwrap_or(200).clamp(1, 500);
     let buffer = state.xray_logs.lock().await;
     let skip = buffer.len().saturating_sub(limit);
-    let lines = buffer.iter().skip(skip).cloned().collect::<Vec<_>>();
+    let lines = buffer
+        .iter()
+        .skip(skip)
+        .map(|entry| entry.line.clone())
+        .collect::<Vec<_>>();
     Json(json!({ "lines": lines }))
 }
