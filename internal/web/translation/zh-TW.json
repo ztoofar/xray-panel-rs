@@ -136,6 +136,7 @@
       "customLog": "自訂存取日誌",
       "pausedTag": "未開啟",
       "settingsBtn": "稽核設定",
+      "exportBtn": "匯出 CSV",
       "clearAllBtn": "清空資料",
       "clearClientBtn": "清空該客戶端",
       "clearAllConfirm": "確定清空全部存取稽核記錄嗎？",
@@ -148,7 +149,7 @@
       "sniffingWarningTitle": "部分入站未開啟流量嗅探（Sniffing）",
       "sniffingWarningDesc": "以下啟用中的入站未開啟嗅探，Xray 存取日誌只能記錄目標 IP 而無法識別網站域名：{{inbounds}}。建議在入站編輯中開啟 Sniffing。",
       "stats": {
-        "totalHits": "總存取次數",
+        "totalHits": "總連線次數",
         "uniqueDomains": "存取網站數",
         "activeClients": "活躍客戶端數"
       },
@@ -163,7 +164,10 @@
         "host": "完整域名"
       },
       "filterClientPlaceholder": "按客戶端篩選",
+      "filterClientIpPlaceholder": "按客戶端 IP 篩選",
       "searchDomainPlaceholder": "搜尋域名並按 Enter",
+      "clickToFilterIp": "點擊按此客戶端 IP 篩選",
+      "hitsTooltip": "統計 Xray 接受的 TCP/UDP 連線數；開啟單一網頁通常會建立多條連線。",
       "includeIp": "包含純 IP",
       "tabs": {
         "domains": "網站排行",
@@ -173,7 +177,8 @@
         "domain": "網站 / 目標主機",
         "client": "客戶端",
         "clientIp": "客戶端 IP",
-        "hits": "存取次數",
+        "lastClientIp": "最近存取 IP",
+        "hits": "連線次數",
         "clientCount": "存取客戶端數",
         "uniqueDomains": "存取網站數",
         "lastSeen": "最近存取時間",
@@ -184,6 +189,8 @@
       "settingsModalTitle": "存取稽核設定",
       "retentionDaysLabel": "資料保留天數",
       "retentionDaysHelp": "超過保留天數的按天彙總記錄會自動清理（1-365 天）。",
+      "maxLogSizeMbLabel": "稽核日誌檔案大小上限（MB）",
+      "maxLogSizeMbHelp": "達到上限後將發送面板訊息通知（需在設定中設定通知 Webhook）；面板託管日誌會在解析完成後自動截斷釋放空間（1-10240 MB）。",
       "ignoreIpsLabel": "採集時忽略純 IP 存取",
       "ignoreIpsHelp": "開啟後僅記錄域名存取，純 IP 目標不再寫入資料庫，可進一步節省空間。",
       "logPathLabel": "目前存取日誌檔案",

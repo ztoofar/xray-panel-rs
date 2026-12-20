@@ -44,6 +44,7 @@ pub struct AuditDomainStat {
     pub client_count: i64,
     pub last_seen: i64,
     pub last_client_ip: String,
+    pub last_client_email: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -80,6 +81,7 @@ pub struct AuditFilter {
     pub from_day: Option<String>,
     pub to_day: Option<String>,
     pub email: Option<String>,
+    pub client_ip: Option<String>,
     pub query: Option<String>,
     pub include_ip: bool,
     pub group_by_root: bool,
@@ -201,6 +203,10 @@ fn push_common_where<'a>(qb: &mut QueryBuilder<'a, Sqlite>, filter: &'a AuditFil
     if let Some(ref email) = filter.email {
         qb.push(" AND email = ").push_bind(email.as_str());
     }
+    if let Some(ref ip) = filter.client_ip {
+        let pattern = format!("%{}%", ip.trim());
+        qb.push(" AND last_client_ip LIKE ").push_bind(pattern);
+    }
     if !filter.include_ip {
         qb.push(" AND is_ip = 0");
     }
@@ -259,7 +265,8 @@ pub async fn top_domains(
             SUM(hits) AS hits,
             COUNT(DISTINCT email) AS client_count,
             MAX(last_seen) AS last_seen,
-            last_client_ip
+            last_client_ip,
+            email AS last_client_email
          FROM audit_domain_daily"
     ));
     push_common_where(&mut qb, filter);
@@ -497,6 +504,15 @@ mod tests {
         assert_eq!(domains[0].hits, 9);
         assert_eq!(domains[0].last_seen, 2500);
         assert_eq!(domains[0].last_client_ip, "5.6.7.8");
+        assert_eq!(domains[0].last_client_email, "alice");
+
+        let ip_filtered = AuditFilter {
+            client_ip: Some("5.6.7.8".into()),
+            ..filter_root.clone()
+        };
+        let (ip_total, ip_domains) = top_domains(&pool, &ip_filtered, 0, 10).await.unwrap();
+        assert_eq!(ip_total, 1);
+        assert_eq!(ip_domains[0].domain, "github.com");
 
         let clients = top_clients(&pool, &filter_root, 10).await.unwrap();
         assert_eq!(clients.len(), 1);

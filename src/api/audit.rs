@@ -1,13 +1,18 @@
 use axum::{
     extract::{Query, State},
+    http::{header, HeaderValue},
+    response::{IntoResponse, Response},
     Json,
 };
-use chrono::Local;
+use chrono::{Local, TimeZone};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::{
-    audit::{self, AuditSettings, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS},
+    audit::{
+        self, AuditSettings, MAX_MAX_LOG_SIZE_MB, MAX_RETENTION_DAYS, MIN_MAX_LOG_SIZE_MB,
+        MIN_RETENTION_DAYS,
+    },
     db::{self, audit::AuditFilter},
     error::{AppError, AppResult},
     service,
@@ -20,6 +25,7 @@ pub struct UpdateAuditSettingsBody {
     pub enabled: Option<bool>,
     pub retention_days: Option<i64>,
     pub ignore_ips: Option<bool>,
+    pub max_log_size_mb: Option<i64>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -33,6 +39,7 @@ pub struct AuditQuery {
     pub group_by: Option<String>,
     pub include_ip: Option<bool>,
     pub email: Option<String>,
+    pub client_ip: Option<String>,
     pub q: Option<String>,
     pub page: Option<i64>,
     pub page_size: Option<i64>,
@@ -74,11 +81,18 @@ pub async fn update_settings(
         )));
     }
     let next_ignore_ips = body.ignore_ips.unwrap_or(current.ignore_ips);
+    let next_max_log_size_mb = body.max_log_size_mb.unwrap_or(current.max_log_size_mb);
+    if !(MIN_MAX_LOG_SIZE_MB..=MAX_MAX_LOG_SIZE_MB).contains(&next_max_log_size_mb) {
+        return Err(AppError::BadRequest(format!(
+            "审计日志文件大小上限必须为 {MIN_MAX_LOG_SIZE_MB}-{MAX_MAX_LOG_SIZE_MB} MB"
+        )));
+    }
 
     let next = AuditSettings {
         enabled: next_enabled,
         retention_days: next_retention,
         ignore_ips: next_ignore_ips,
+        max_log_size_mb: next_max_log_size_mb,
     };
     audit::save_settings(&state.db, &next).await?;
     state.audit_notify.notify_one();
@@ -105,6 +119,7 @@ pub async fn summary(
         query.group_by.as_deref(),
         query.include_ip.unwrap_or(false),
         query.email.as_deref(),
+        query.client_ip.as_deref(),
         query.q.as_deref(),
     );
 
@@ -151,6 +166,7 @@ pub async fn domain_clients(
         query.include_ip.unwrap_or(true),
         None,
         None,
+        None,
     );
     let page = query.page.unwrap_or(1).max(1);
     let page_size = query.page_size.unwrap_or(50).clamp(1, 200);
@@ -176,6 +192,94 @@ pub async fn clear(
     Ok(Json(json!({
         "deleted": deleted,
     })))
+}
+
+const MAX_EXPORT_ROWS: i64 = 50_000;
+
+pub async fn export_csv(
+    State(state): State<AppState>,
+    Query(query): Query<AuditQuery>,
+) -> AppResult<Response> {
+    let filter = build_filter(
+        query.days.as_deref(),
+        query.from.as_deref(),
+        query.to.as_deref(),
+        query.group_by.as_deref(),
+        query.include_ip.unwrap_or(false),
+        query.email.as_deref(),
+        query.client_ip.as_deref(),
+        query.q.as_deref(),
+    );
+
+    let (_, items) = db::audit::top_domains(&state.db, &filter, 0, MAX_EXPORT_ROWS).await?;
+
+    // Prefix UTF-8 BOM so Excel opens Chinese headers without mojibake.
+    let mut csv = String::with_capacity(items.len() * 80 + 128);
+    csv.push('\u{FEFF}');
+    csv.push_str("domain,type,connections,client_count,last_client,last_client_ip,last_seen\r\n");
+
+    for item in &items {
+        let kind = if item.is_ip { "IP" } else { "Domain" };
+        let last_seen = Local
+            .timestamp_opt(item.last_seen, 0)
+            .single()
+            .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
+            .unwrap_or_default();
+        csv.push_str(&csv_escape(&item.domain));
+        csv.push(',');
+        csv.push_str(kind);
+        csv.push(',');
+        csv.push_str(&item.hits.to_string());
+        csv.push(',');
+        csv.push_str(&item.client_count.to_string());
+        csv.push(',');
+        csv.push_str(&csv_escape(&item.last_client_email));
+        csv.push(',');
+        csv.push_str(&csv_escape(&item.last_client_ip));
+        csv.push(',');
+        csv.push_str(&csv_escape(&last_seen));
+        csv.push_str("\r\n");
+    }
+
+    let filename = format!("audit-{}.csv", Local::now().format("%Y%m%d-%H%M%S"));
+    let disposition = format!("attachment; filename=\"{filename}\"");
+
+    let mut resp = csv.into_response();
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/csv; charset=utf-8"),
+    );
+    if let Ok(val) = HeaderValue::from_str(&disposition) {
+        resp.headers_mut().insert(header::CONTENT_DISPOSITION, val);
+    }
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(resp)
+}
+
+fn csv_escape(raw: &str) -> String {
+    // Guard against spreadsheet formula injection (=, +, -, @, tab, CR).
+    let needs_prefix = raw
+        .as_bytes()
+        .first()
+        .is_some_and(|b| matches!(b, b'=' | b'+' | b'-' | b'@' | b'\t' | b'\r'));
+    let needs_quotes = needs_prefix || raw.contains([',', '"', '\n', '\r']);
+    if !needs_quotes {
+        return raw.to_string();
+    }
+    let mut out = String::with_capacity(raw.len() + 4);
+    out.push('"');
+    if needs_prefix {
+        out.push('\'');
+    }
+    for ch in raw.chars() {
+        if ch == '"' {
+            out.push('"');
+        }
+        out.push(ch);
+    }
+    out.push('"');
+    out
 }
 
 async fn build_settings_payload(state: &AppState) -> AppResult<Value> {
@@ -208,6 +312,7 @@ async fn build_settings_payload(state: &AppState) -> AppResult<Value> {
         "enabled": settings.enabled,
         "retentionDays": settings.retention_days,
         "ignoreIps": settings.ignore_ips,
+        "maxLogSizeMb": settings.max_log_size_mb,
         "logPath": log_path.display().to_string(),
         "logManaged": managed,
         "logSizeBytes": log_size_bytes,
@@ -215,6 +320,7 @@ async fn build_settings_payload(state: &AppState) -> AppResult<Value> {
     }))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_filter(
     days: Option<&str>,
     from: Option<&str>,
@@ -222,11 +328,16 @@ fn build_filter(
     group_by: Option<&str>,
     include_ip: bool,
     email: Option<&str>,
+    client_ip: Option<&str>,
     q: Option<&str>,
 ) -> AuditFilter {
     let (from_day, to_day) = resolve_date_range(days, from, to);
     let group_by_root = !matches!(group_by, Some("host"));
     let email = email
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string);
+    let client_ip = client_ip
         .map(str::trim)
         .filter(|v| !v.is_empty())
         .map(str::to_string);
@@ -239,6 +350,7 @@ fn build_filter(
         from_day,
         to_day,
         email,
+        client_ip,
         query,
         include_ip,
         group_by_root,

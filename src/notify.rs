@@ -150,6 +150,44 @@ fn format_outbound_monthly_restored(
     content
 }
 
+pub(crate) fn spawn_audit_log_limit(
+    state: AppState,
+    path: String,
+    size_bytes: u64,
+    limit_bytes: u64,
+    truncated: bool,
+) {
+    tokio::spawn(async move {
+        let content =
+            format_audit_log_limit(&path, size_bytes, limit_bytes, truncated, china_now());
+        if let Err(err) = send_text(&state, content).await {
+            tracing::warn!(error = %err, "audit log size limit notification failed");
+        }
+    });
+}
+
+fn format_audit_log_limit(
+    path: &str,
+    size_bytes: u64,
+    limit_bytes: u64,
+    truncated: bool,
+    at: chrono::DateTime<chrono::FixedOffset>,
+) -> String {
+    let action = if truncated {
+        "已自动完成解析并截断清理以释放磁盘空间"
+    } else {
+        "当前为自定义日志路径（面板未自动截断），请及时手动清理或配置轮转"
+    };
+    format!(
+        "【Lumen 审计日志文件达到上限】\n日志路径：{}\n当前大小：{}\n设定上限：{}\n处理结果：{}\n时间：{}",
+        clean_field(path),
+        format_bytes(size_bytes as i64),
+        format_bytes(limit_bytes as i64),
+        action,
+        at.format("%Y-%m-%d %H:%M:%S +08:00"),
+    )
+}
+
 fn format_bytes(bytes: i64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes.max(0) as f64;

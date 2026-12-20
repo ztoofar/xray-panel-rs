@@ -136,6 +136,7 @@
       "customLog": "Custom access log",
       "pausedTag": "Disabled",
       "settingsBtn": "Audit Settings",
+      "exportBtn": "Export CSV",
       "clearAllBtn": "Clear Data",
       "clearClientBtn": "Clear Client",
       "clearAllConfirm": "Clear all access audit records?",
@@ -148,7 +149,7 @@
       "sniffingWarningTitle": "Traffic sniffing is disabled on some inbounds",
       "sniffingWarningDesc": "The following enabled inbounds have sniffing disabled, so Xray can only log target IPs instead of domain names: {{inbounds}}. Consider enabling Sniffing in inbound settings.",
       "stats": {
-        "totalHits": "Total Visits",
+        "totalHits": "Total Connections",
         "uniqueDomains": "Unique Websites",
         "activeClients": "Active Clients"
       },
@@ -163,7 +164,10 @@
         "host": "Full Hostname"
       },
       "filterClientPlaceholder": "Filter by client",
+      "filterClientIpPlaceholder": "Filter by client IP",
       "searchDomainPlaceholder": "Search domain and press Enter",
+      "clickToFilterIp": "Click to filter by this client IP",
+      "hitsTooltip": "Counts TCP/UDP connections accepted by Xray; loading a single webpage typically opens multiple connections.",
       "includeIp": "Include IPs",
       "tabs": {
         "domains": "Top Websites",
@@ -173,7 +177,8 @@
         "domain": "Website / Target Host",
         "client": "Client",
         "clientIp": "Client IP",
-        "hits": "Visits",
+        "lastClientIp": "Last Client IP",
+        "hits": "Connections",
         "clientCount": "Clients",
         "uniqueDomains": "Websites",
         "lastSeen": "Last Visited",
@@ -184,6 +189,8 @@
       "settingsModalTitle": "Access Audit Settings",
       "retentionDaysLabel": "Retention Days",
       "retentionDaysHelp": "Daily aggregated records older than this will be pruned automatically (1-365 days).",
+      "maxLogSizeMbLabel": "Audit Log Size Limit (MB)",
+      "maxLogSizeMbHelp": "Sends a notification via the configured panel webhook when reached; managed logs are truncated automatically after ingestion (1-10240 MB).",
       "ignoreIpsLabel": "Ignore raw IP visits during collection",
       "ignoreIpsHelp": "When enabled, only domain visits are stored in the database to save disk space.",
       "logPathLabel": "Active access log file",

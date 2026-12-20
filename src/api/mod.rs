@@ -71,6 +71,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/api/audit/summary", get(audit::summary))
         .route("/api/audit/domain-clients", get(audit::domain_clients))
+        .route("/api/audit/export", get(audit::export_csv))
         .route("/api/audit/clear", post(audit::clear))
         .route("/api/xray/status", get(xray::status))
         .route("/api/xray/config", get(xray::config))

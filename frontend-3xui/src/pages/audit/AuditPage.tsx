@@ -28,7 +28,9 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import {
   DeleteOutlined,
+  DownloadOutlined,
   GlobalOutlined,
+  QuestionCircleOutlined,
   ReloadOutlined,
   SearchOutlined,
   SettingOutlined,
@@ -36,6 +38,7 @@ import {
 } from '@ant-design/icons';
 
 import AppSidebar from '@/layouts/AppSidebar';
+import { withBasePath } from '@/api/http-init';
 import { useTheme } from '@/hooks/useTheme';
 import { setMessageInstance } from '@/utils/messageBus';
 import {
@@ -52,6 +55,8 @@ import type {
 } from '@/api/queries/useAudit';
 import { useClientOptions } from '@/api/queries/useClientOptions';
 import './AuditPage.css';
+
+const SNIFFING_WARNING_DISMISSED_KEY = 'lumen-audit-sniffing-warning-dismissed';
 
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
@@ -73,7 +78,11 @@ function formatTimestamp(sec: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-function renderClientIpList(ips: string[], fallbackIp: string) {
+function renderClientIpList(
+  ips: string[],
+  fallbackIp: string,
+  onSelectIp?: (ip: string) => void,
+) {
   const list = ips && ips.length > 0 ? ips : fallbackIp ? [fallbackIp] : [];
   if (list.length === 0) return '-';
   const visible = list.slice(0, 3);
@@ -81,7 +90,12 @@ function renderClientIpList(ips: string[], fallbackIp: string) {
   return (
     <Space size={[4, 4]} wrap>
       {visible.map((ip) => (
-        <Tag key={ip} className="audit-ip-tag">
+        <Tag
+          key={ip}
+          className="audit-ip-tag"
+          style={onSelectIp ? { cursor: 'pointer' } : undefined}
+          onClick={onSelectIp ? () => onSelectIp(ip) : undefined}
+        >
           {ip}
         </Tag>
       ))}
@@ -110,6 +124,8 @@ export default function AuditPage() {
   const [groupBy, setGroupBy] = useState<'root' | 'host'>('root');
   const [includeIp, setIncludeIp] = useState<boolean>(false);
   const [selectedEmail, setSelectedEmail] = useState<string | undefined>(initialEmail);
+  const [clientIpInput, setClientIpInput] = useState<string>('');
+  const [clientIpQuery, setClientIpQuery] = useState<string>('');
   const [searchInput, setSearchInput] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [page, setPage] = useState<number>(1);
@@ -117,10 +133,28 @@ export default function AuditPage() {
   const [activeTab, setActiveTab] = useState<string>('domains');
 
   const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
-  const [settingsForm] = Form.useForm<{ retentionDays: number; ignoreIps: boolean }>();
+  const [settingsForm] = Form.useForm<{
+    retentionDays: number;
+    ignoreIps: boolean;
+    maxLogSizeMb: number;
+  }>();
 
   const [inspectDomain, setInspectDomain] = useState<string | null>(null);
   const [inspectPage, setInspectPage] = useState<number>(1);
+  const [sniffingAlertDismissed, setSniffingAlertDismissed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SNIFFING_WARNING_DISMISSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleDismissSniffingAlert = () => {
+    setSniffingAlertDismissed(true);
+    try {
+      localStorage.setItem(SNIFFING_WARNING_DISMISSED_KEY, '1');
+    } catch {}
+  };
 
   // Sync URL ?email= when navigating from Clients page.
   useEffect(() => {
@@ -150,17 +184,25 @@ export default function AuditPage() {
   const clearAudit = useClearAudit();
   const clientOptionsQuery = useClientOptions();
 
+  const handleFilterByIp = (ip: string) => {
+    setClientIpInput(ip);
+    setClientIpQuery(ip);
+    setPage(1);
+    setActiveTab('domains');
+  };
+
   const summaryParams = useMemo(
     () => ({
       days,
       groupBy,
       includeIp,
       email: selectedEmail,
+      clientIp: clientIpQuery || undefined,
       q: searchQuery || undefined,
       page,
       pageSize,
     }),
-    [days, groupBy, includeIp, selectedEmail, searchQuery, page, pageSize],
+    [days, groupBy, includeIp, selectedEmail, clientIpQuery, searchQuery, page, pageSize],
   );
   const summaryQuery = useAuditSummary(summaryParams);
 
@@ -212,6 +254,7 @@ export default function AuditPage() {
     settingsForm.setFieldsValue({
       retentionDays: settingsQuery.data?.retentionDays ?? 30,
       ignoreIps: settingsQuery.data?.ignoreIps ?? false,
+      maxLogSizeMb: settingsQuery.data?.maxLogSizeMb ?? 20,
     });
     setSettingsModalOpen(true);
   };
@@ -222,6 +265,7 @@ export default function AuditPage() {
       await updateSettings.mutateAsync({
         retentionDays: values.retentionDays,
         ignoreIps: values.ignoreIps,
+        maxLogSizeMb: values.maxLogSizeMb,
       });
       setSettingsModalOpen(false);
       messageApi.success(t('pages.audit.settingsSaved'));
@@ -245,6 +289,23 @@ export default function AuditPage() {
     void summaryQuery.refetch();
   };
 
+  const handleExportCsv = () => {
+    const params = new URLSearchParams();
+    params.set('days', days);
+    params.set('groupBy', groupBy);
+    params.set('includeIp', String(includeIp));
+    if (selectedEmail) params.set('email', selectedEmail);
+    if (clientIpQuery) params.set('clientIp', clientIpQuery);
+    if (searchQuery) params.set('q', searchQuery);
+    const url = withBasePath(`/api/audit/export?${params.toString()}`);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
   const domainColumns: ColumnsType<AuditDomainStat> = [
     {
       title: t('pages.audit.columns.domain'),
@@ -258,18 +319,46 @@ export default function AuditPage() {
       ),
     },
     {
-      title: t('pages.audit.columns.clientIp'),
+      title: selectedEmail
+        ? t('pages.audit.columns.clientIp')
+        : t('pages.audit.columns.lastClientIp'),
       dataIndex: 'lastClientIp',
       key: 'lastClientIp',
-      width: 170,
-      render: (ip: string) =>
-        ip ? <Tag className="audit-ip-tag">{ip}</Tag> : '-',
+      width: 220,
+      render: (ip: string, record) =>
+        ip ? (
+          <Space size={4} wrap>
+            <Tooltip title={t('pages.audit.clickToFilterIp')}>
+              <Tag
+                className="audit-ip-tag"
+                style={{ cursor: 'pointer' }}
+                onClick={() => handleFilterByIp(ip)}
+              >
+                {ip}
+              </Tag>
+            </Tooltip>
+            {!selectedEmail && record.lastClientEmail ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                ({record.lastClientEmail})
+              </Typography.Text>
+            ) : null}
+          </Space>
+        ) : (
+          '-'
+        ),
     },
     {
-      title: t('pages.audit.columns.hits'),
+      title: (
+        <Space size={4}>
+          <span>{t('pages.audit.columns.hits')}</span>
+          <Tooltip title={t('pages.audit.hitsTooltip')}>
+            <QuestionCircleOutlined style={{ opacity: 0.65 }} />
+          </Tooltip>
+        </Space>
+      ),
       dataIndex: 'hits',
       key: 'hits',
-      width: 120,
+      width: 130,
       align: 'right',
       render: (hits: number) => hits.toLocaleString(),
     },
@@ -313,7 +402,8 @@ export default function AuditPage() {
       dataIndex: 'clientIps',
       key: 'clientIps',
       width: 240,
-      render: (ips: string[], record) => renderClientIpList(ips, record.lastClientIp),
+      render: (ips: string[], record) =>
+        renderClientIpList(ips, record.lastClientIp, handleFilterByIp),
     },
     {
       title: t('pages.audit.columns.hits'),
@@ -438,7 +528,7 @@ export default function AuditPage() {
                             ? t('pages.audit.managedLog')
                             : t('pages.audit.customLog')}
                           {' · '}
-                          {formatBytes(settings.logSizeBytes)}
+                          {formatBytes(settings.logSizeBytes)} / {settings.maxLogSizeMb} MB
                         </Tag>
                       </Tooltip>
                     ) : (
@@ -446,6 +536,9 @@ export default function AuditPage() {
                     )}
                   </div>
                   <Space wrap>
+                    <Button icon={<DownloadOutlined />} onClick={handleExportCsv}>
+                      {t('pages.audit.exportBtn')}
+                    </Button>
                     <Button icon={<SettingOutlined />} onClick={openSettingsModal}>
                       {t('pages.audit.settingsBtn')}
                     </Button>
@@ -479,11 +572,11 @@ export default function AuditPage() {
                 <Alert type="info" showIcon message={t('pages.audit.disabledHint')} />
               ) : null}
 
-              {settings?.enabled && sniffingDisabled.length > 0 ? (
+              {settings?.enabled && sniffingDisabled.length > 0 && !sniffingAlertDismissed ? (
                 <Alert
                   type="warning"
                   showIcon
-                  closable
+                  closable={{ onClose: handleDismissSniffingAlert }}
                   message={t('pages.audit.sniffingWarningTitle')}
                   description={t('pages.audit.sniffingWarningDesc', {
                     inbounds: sniffingDisabled
@@ -495,7 +588,17 @@ export default function AuditPage() {
 
               <div className="audit-stat-grid">
                 <Card size="small">
-                  <Statistic title={t('pages.audit.stats.totalHits')} value={totals.totalHits} />
+                  <Statistic
+                    title={
+                      <Space size={4}>
+                        <span>{t('pages.audit.stats.totalHits')}</span>
+                        <Tooltip title={t('pages.audit.hitsTooltip')}>
+                          <QuestionCircleOutlined style={{ opacity: 0.65 }} />
+                        </Tooltip>
+                      </Space>
+                    }
+                    value={totals.totalHits}
+                  />
                 </Card>
                 <Card size="small">
                   <Statistic
@@ -540,7 +643,7 @@ export default function AuditPage() {
                   <Select
                     allowClear
                     showSearch
-                    style={{ minWidth: 220 }}
+                    style={{ minWidth: 200 }}
                     placeholder={t('pages.audit.filterClientPlaceholder')}
                     value={selectedEmail}
                     onChange={(val) => handleSelectEmail(val)}
@@ -549,7 +652,26 @@ export default function AuditPage() {
                   />
                   <Input
                     allowClear
-                    style={{ width: 240 }}
+                    style={{ width: 190 }}
+                    prefix={<SearchOutlined />}
+                    placeholder={t('pages.audit.filterClientIpPlaceholder')}
+                    value={clientIpInput}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setClientIpInput(v);
+                      if (v === '') {
+                        setClientIpQuery('');
+                        setPage(1);
+                      }
+                    }}
+                    onPressEnter={() => {
+                      setClientIpQuery(clientIpInput.trim());
+                      setPage(1);
+                    }}
+                  />
+                  <Input
+                    allowClear
+                    style={{ width: 220 }}
                     prefix={<SearchOutlined />}
                     placeholder={t('pages.audit.searchDomainPlaceholder')}
                     value={searchInput}
@@ -655,6 +777,14 @@ export default function AuditPage() {
                     rules={[{ required: true }]}
                   >
                     <InputNumber min={1} max={365} style={{ width: '100%' }} />
+                  </Form.Item>
+                  <Form.Item
+                    name="maxLogSizeMb"
+                    label={t('pages.audit.maxLogSizeMbLabel')}
+                    extra={t('pages.audit.maxLogSizeMbHelp')}
+                    rules={[{ required: true }]}
+                  >
+                    <InputNumber min={1} max={10240} addonAfter="MB" style={{ width: '100%' }} />
                   </Form.Item>
                   <Form.Item
                     name="ignoreIps"

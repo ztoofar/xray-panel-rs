@@ -14,6 +14,7 @@ export interface AuditSettingsResponse {
   enabled: boolean;
   retentionDays: number;
   ignoreIps: boolean;
+  maxLogSizeMb: number;
   logPath: string;
   logManaged: boolean;
   logSizeBytes: number;
@@ -24,6 +25,7 @@ export interface UpdateAuditSettingsInput {
   enabled?: boolean;
   retentionDays?: number;
   ignoreIps?: boolean;
+  maxLogSizeMb?: number;
 }
 
 export interface AuditTotals {
@@ -39,6 +41,7 @@ export interface AuditDomainStat {
   clientCount: number;
   lastSeen: number;
   lastClientIp: string;
+  lastClientEmail: string;
 }
 
 export interface AuditClientStat {
@@ -66,6 +69,7 @@ export interface AuditSummaryParams {
   groupBy: 'root' | 'host';
   includeIp: boolean;
   email?: string;
+  clientIp?: string;
   q?: string;
   page: number;
   pageSize: number;
@@ -152,6 +156,7 @@ export function useAuditSummary(params: AuditSummaryParams) {
         pageSize: params.pageSize,
       };
       if (params.email) query.email = params.email;
+      if (params.clientIp) query.clientIp = params.clientIp;
       if (params.q) query.q = params.q;
       const resp = await httpRequest('GET', '/api/audit/summary', undefined, { params: query });
       return resp.data as AuditSummaryResponse;
