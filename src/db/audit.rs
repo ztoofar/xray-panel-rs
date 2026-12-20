@@ -47,6 +47,17 @@ pub struct AuditDomainStat {
     pub last_client_email: String,
 }
 
+#[derive(Debug, Clone, FromRow)]
+pub struct AuditExportDomainStat {
+    pub domain: String,
+    pub is_ip: bool,
+    pub hits: i64,
+    pub client_count: i64,
+    pub clients: String,
+    pub last_client_ip: String,
+    pub last_seen: i64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditClientStat {
@@ -279,6 +290,43 @@ pub async fn top_domains(
 
     let items: Vec<AuditDomainStat> = qb.build_query_as().fetch_all(db).await?;
     Ok((total, items))
+}
+
+pub async fn export_domains(
+    db: &Db,
+    filter: &AuditFilter,
+    limit: i64,
+) -> Result<Vec<AuditExportDomainStat>> {
+    let expr = domain_expr(filter.group_by_root);
+    let mut qb: QueryBuilder<'_, Sqlite> = QueryBuilder::new(format!(
+        "SELECT
+            {expr} AS domain,
+            MAX(is_ip) AS is_ip,
+            SUM(hits) AS hits,
+            COUNT(DISTINCT email) AS client_count,
+            COALESCE(GROUP_CONCAT(DISTINCT email), '') AS clients,
+            last_client_ip,
+            MAX(last_seen) AS last_seen
+         FROM audit_domain_daily"
+    ));
+    push_common_where(&mut qb, filter);
+    qb.push(format!(
+        " GROUP BY {expr} ORDER BY hits DESC, last_seen DESC LIMIT "
+    ))
+    .push_bind(limit);
+
+    let mut items: Vec<AuditExportDomainStat> = qb.build_query_as().fetch_all(db).await?;
+    for item in &mut items {
+        let mut names: Vec<&str> = item
+            .clients
+            .split(',')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
+        names.sort_unstable();
+        item.clients = names.join("; ");
+    }
+    Ok(items)
 }
 
 pub async fn top_clients(
@@ -526,6 +574,30 @@ mod tests {
         };
         let (total_all, _) = top_domains(&pool, &filter_host, 0, 10).await.unwrap();
         assert_eq!(total_all, 3);
+
+        // Add another client visiting the same root domain to test export_domains.
+        upsert_batch(
+            &pool,
+            &[AuditHitBatchRow {
+                day: "2026-12-20".into(),
+                email: "bob".into(),
+                host: "github.com".into(),
+                root_domain: "github.com".into(),
+                is_ip: false,
+                hits: 1,
+                last_seen: 2600,
+                last_client_ip: "9.9.9.9".into(),
+            }],
+            &[],
+        )
+        .await
+        .unwrap();
+
+        let exported = export_domains(&pool, &filter_root, 10).await.unwrap();
+        assert_eq!(exported.len(), 1);
+        assert_eq!(exported[0].domain, "github.com");
+        assert_eq!(exported[0].client_count, 2);
+        assert_eq!(exported[0].clients, "alice; bob");
 
         let deleted = prune_before(&pool, "2026-12-20").await.unwrap();
         assert_eq!(deleted, 1);

@@ -211,12 +211,12 @@ pub async fn export_csv(
         query.q.as_deref(),
     );
 
-    let (_, items) = db::audit::top_domains(&state.db, &filter, 0, MAX_EXPORT_ROWS).await?;
+    let items = db::audit::export_domains(&state.db, &filter, MAX_EXPORT_ROWS).await?;
 
-    // Prefix UTF-8 BOM so Excel opens Chinese headers without mojibake.
-    let mut csv = String::with_capacity(items.len() * 80 + 128);
+    // Prefix UTF-8 BOM so Excel opens UTF-8 CSV without mojibake.
+    let mut csv = String::with_capacity(items.len() * 96 + 128);
     csv.push('\u{FEFF}');
-    csv.push_str("domain,type,connections,client_count,last_client,last_client_ip,last_seen\r\n");
+    csv.push_str("domain,type,connections,client_count,clients,last_client_ip,last_seen\r\n");
 
     for item in &items {
         let kind = if item.is_ip { "IP" } else { "Domain" };
@@ -233,7 +233,7 @@ pub async fn export_csv(
         csv.push(',');
         csv.push_str(&item.client_count.to_string());
         csv.push(',');
-        csv.push_str(&csv_escape(&item.last_client_email));
+        csv.push_str(&csv_escape(&item.clients));
         csv.push(',');
         csv.push_str(&csv_escape(&item.last_client_ip));
         csv.push(',');

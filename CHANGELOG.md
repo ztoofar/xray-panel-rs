@@ -2,6 +2,11 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.65] - 2026-12-20
+
+### Changed
+- 访问审计 CSV 导出（`GET /api/audit/export`）升级为导出访问该网站的**所有客户端**列表（`clients` 列，按字母排序并以 `; ` 分隔），不再仅展示最近访问的单个客户端。
+
 ## [0.2.64] - 2026-12-20
 
 ### Added
