@@ -44,6 +44,8 @@ pub struct AppState {
     pub outbound_check: Arc<Mutex<Option<OutboundCheckRun>>>,
     // Wakes the outbound checker after its settings are saved.
     pub outbound_check_notify: Arc<Notify>,
+    // Wakes the access-audit log collector when audit settings change.
+    pub audit_notify: Arc<Notify>,
     // Shared `panel-logs/memory-YYYY-MM-DD.log` writer: the sampler appends
     // one snapshot per interval, memtrace appends qualifying request/job
     // deltas between them.

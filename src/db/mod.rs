@@ -6,6 +6,7 @@ use sqlx::{
     SqlitePool,
 };
 
+pub mod audit;
 pub mod client_inbounds;
 pub mod client_traffic;
 pub mod clients;

@@ -6,7 +6,6 @@ pub fn stat_email(inbound_id: i64, email: &str) -> String {
     format!("{inbound_id}:{email}")
 }
 
-#[cfg(test)]
 pub fn split_stat_email(identity: &str) -> Option<(i64, &str)> {
     let (prefix, email) = identity.split_once(':')?;
     let inbound_id = prefix.parse().ok()?;

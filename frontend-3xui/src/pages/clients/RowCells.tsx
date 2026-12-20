@@ -4,6 +4,7 @@ import { Button, Popover, Space, Tag, Tooltip } from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
+  GlobalOutlined,
   InfoCircleOutlined,
   QrcodeOutlined,
   RetweetOutlined,
@@ -18,6 +19,7 @@ interface ClientRowActionsProps {
   email: string;
   onShowQr: (email: string) => void;
   onShowInfo: (email: string) => void;
+  onShowAudit: (email: string) => void;
   onResetTraffic: (email: string) => void;
   onEdit: (email: string) => void;
   onDelete: (email: string) => void;
@@ -32,6 +34,7 @@ export const ClientRowActions = memo(function ClientRowActions({
   email,
   onShowQr,
   onShowInfo,
+  onShowAudit,
   onResetTraffic,
   onEdit,
   onDelete,
@@ -57,6 +60,16 @@ export const ClientRowActions = memo(function ClientRowActions({
           icon={<InfoCircleOutlined aria-hidden />}
           aria-label={t('pages.clients.clientInfo')}
           onClick={() => onShowInfo(email)}
+        />
+      </Tooltip>
+      <Tooltip title={t('menu.audit')}>
+        <Button
+          size="small"
+          type="text"
+          style={ICON_BUTTON_STYLE}
+          icon={<GlobalOutlined aria-hidden />}
+          aria-label={t('menu.audit')}
+          onClick={() => onShowAudit(email)}
         />
       </Tooltip>
       <Tooltip title={t('pages.inbounds.resetTraffic')}>

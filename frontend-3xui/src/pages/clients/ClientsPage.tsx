@@ -1,6 +1,6 @@
 import { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Badge,
@@ -418,6 +418,7 @@ export default function ClientsPage() {
 
   const initial = readFilterState();
   const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const searchParam = searchParams.get('search');
   const [searchKey, setSearchKey] = useState(
@@ -760,6 +761,13 @@ export default function ClientsPage() {
     [hydrate],
   );
 
+  const onShowAudit = useCallback(
+    (email: string) => {
+      navigate(`/audit?email=${encodeURIComponent(email)}`);
+    },
+    [navigate],
+  );
+
   const [refreshing, setRefreshing] = useState(false);
   const onRefreshClick = useCallback(async () => {
     setRefreshing(true);
@@ -1035,12 +1043,13 @@ export default function ClientsPage() {
       {
         title: t('pages.clients.actions'),
         key: 'actions',
-        width: 200,
+        width: 228,
         render: (_v, record) => (
           <ClientRowActions
             email={record.email}
             onShowQr={onShowQr}
             onShowInfo={onShowInfo}
+            onShowAudit={onShowAudit}
             onResetTraffic={onResetTraffic}
             onEdit={onEdit}
             onDelete={onDelete}

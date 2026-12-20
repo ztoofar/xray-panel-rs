@@ -48,4 +48,10 @@ export const keys = {
         ['xray', 'geodata', 'entries', file, code, query, offset, limit] as const,
     },
   },
+  audit: {
+    root: () => ['audit'] as const,
+    settings: () => ['audit', 'settings'] as const,
+    summary: (params: unknown) => ['audit', 'summary', params] as const,
+    domainClients: (params: unknown) => ['audit', 'domainClients', params] as const,
+  },
 } as const;

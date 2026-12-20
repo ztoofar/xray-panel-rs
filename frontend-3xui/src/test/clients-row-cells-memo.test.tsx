@@ -105,6 +105,7 @@ describe('clients table row cells', () => {
               email="alice@x"
               onShowQr={onShowQr}
               onShowInfo={noop}
+              onShowAudit={noop}
               onResetTraffic={noop}
               onEdit={onEdit}
               onDelete={noop}

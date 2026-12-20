@@ -6,6 +6,7 @@
 static GLOBAL_ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod api;
+mod audit;
 mod auth;
 mod config;
 mod db;
@@ -192,6 +193,7 @@ async fn run(cfg: Config, panel_logs: PanelLogBuffer) -> anyhow::Result<()> {
         refresh_notify: Arc::new(Notify::new()),
         outbound_check: Arc::new(Mutex::new(None)),
         outbound_check_notify: Arc::new(Notify::new()),
+        audit_notify: Arc::new(Notify::new()),
         mem_log: mem_log.clone(),
         base_path: Arc::new(RwLock::new(base_path)),
         applied: Arc::new(Mutex::new(service::AppliedConfig::default())),
@@ -203,6 +205,7 @@ async fn run(cfg: Config, panel_logs: PanelLogBuffer) -> anyhow::Result<()> {
     jobs::spawn(state.clone());
     outbound_subs::spawn(state.clone());
     outbound_check::spawn(state.clone());
+    audit::spawn(state.clone());
     // Writes `panel-logs/memory-YYYY-MM-DD.log`; PANEL_MEMLOG_SECS=0 disables.
     memlog::spawn(state.clone(), mem_log);
 

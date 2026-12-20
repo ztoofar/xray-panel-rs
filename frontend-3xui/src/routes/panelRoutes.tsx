@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import {
   DashboardOutlined,
   ExportOutlined,
+  GlobalOutlined,
   ImportOutlined,
   SettingOutlined,
   SwapOutlined,
@@ -14,6 +15,7 @@ const IndexPage = lazy(() => import('@/pages/index/IndexPage'));
 const SettingsPage = lazy(() => import('@/pages/settings/SettingsPage'));
 const InboundsPage = lazy(() => import('@/pages/inbounds/InboundsPage'));
 const ClientsPage = lazy(() => import('@/pages/clients/ClientsPage'));
+const AuditPage = lazy(() => import('@/pages/audit/AuditPage'));
 const XrayPage = lazy(() => import('@/pages/xray/XrayPage'));
 
 export interface PanelRoute {
@@ -29,6 +31,7 @@ export const PANEL_ROUTES: PanelRoute[] = [
   { path: '/', titleKey: 'menu.dashboard', icon: DashboardOutlined, component: IndexPage },
   { path: '/inbounds', titleKey: 'menu.inbounds', icon: ImportOutlined, component: InboundsPage },
   { path: '/clients', titleKey: 'menu.clients', icon: TeamOutlined, component: ClientsPage },
+  { path: '/audit', titleKey: 'menu.audit', icon: GlobalOutlined, component: AuditPage },
   { path: '/outbound', titleKey: 'menu.outbounds', icon: ExportOutlined, component: XrayPage },
   { path: '/routing', titleKey: 'menu.routing', icon: SwapOutlined, component: XrayPage },
   { path: '/xray', titleKey: 'menu.xray', icon: ToolOutlined, component: XrayPage },

@@ -1,3 +1,4 @@
+pub mod audit;
 pub mod auth;
 pub mod backup;
 pub mod clients;
@@ -64,6 +65,13 @@ pub fn router(state: AppState) -> Router {
         .route("/api/clients/{id}/toggle", post(clients::toggle))
         .route("/api/clients/{id}/reset", post(clients::reset))
         .route("/api/settings", get(settings::get).put(settings::update))
+        .route(
+            "/api/audit/settings",
+            get(audit::get_settings).put(audit::update_settings),
+        )
+        .route("/api/audit/summary", get(audit::summary))
+        .route("/api/audit/domain-clients", get(audit::domain_clients))
+        .route("/api/audit/clear", post(audit::clear))
         .route("/api/xray/status", get(xray::status))
         .route("/api/xray/config", get(xray::config))
         .route("/api/xray/test", post(xray::test))
