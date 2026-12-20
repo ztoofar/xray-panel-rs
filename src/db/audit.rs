@@ -237,13 +237,10 @@ pub async fn domain_clients(
 ) -> Result<(i64, Vec<AuditDomainClientStat>)> {
     let expr = domain_expr(filter.group_by_root);
 
-    let mut count_qb: QueryBuilder<'_, Sqlite> = QueryBuilder::new(
-        "SELECT COUNT(DISTINCT email) FROM audit_domain_daily",
-    );
+    let mut count_qb: QueryBuilder<'_, Sqlite> =
+        QueryBuilder::new("SELECT COUNT(DISTINCT email) FROM audit_domain_daily");
     push_common_where(&mut count_qb, filter);
-    count_qb
-        .push(format!(" AND {expr} = "))
-        .push_bind(domain);
+    count_qb.push(format!(" AND {expr} = ")).push_bind(domain);
     let total: i64 = count_qb.build_query_scalar().fetch_one(db).await?;
 
     let mut qb: QueryBuilder<'_, Sqlite> = QueryBuilder::new(

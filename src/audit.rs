@@ -14,12 +14,7 @@ use serde_json::{json, Value};
 
 use crate::{
     config::Config,
-    db::{
-        self,
-        audit::AuditHitBatchRow,
-        models::now,
-        Db,
-    },
+    db::{self, audit::AuditHitBatchRow, models::now, Db},
     service,
     state::AppState,
     xray::identity::split_stat_email,
@@ -267,10 +262,8 @@ fn read_and_aggregate(
         offset = 0;
     }
     if file_len == offset {
-        if managed && file_len >= MAX_MANAGED_LOG_BYTES {
-            if truncate_log(path).is_ok() {
-                return Ok((0, Vec::new()));
-            }
+        if managed && file_len >= MAX_MANAGED_LOG_BYTES && truncate_log(path).is_ok() {
+            return Ok((0, Vec::new()));
         }
         return Ok((offset, Vec::new()));
     }
@@ -279,7 +272,13 @@ fn read_and_aggregate(
     file.seek(SeekFrom::Start(offset))?;
     let mut reader = BufReader::new(file);
 
-    let mut agg: HashMap<(String, String, String), (String, bool, i64, i64)> = HashMap::new();
+    struct AggValue {
+        root_domain: String,
+        is_ip: bool,
+        hits: i64,
+        last_seen: i64,
+    }
+    let mut agg: HashMap<(String, String, String), AggValue> = HashMap::new();
     let mut bytes_read: usize = 0;
     let mut line = String::new();
 
@@ -302,12 +301,15 @@ fn read_and_aggregate(
                 continue;
             }
             let key = (parsed.day, parsed.email, parsed.host);
-            let entry = agg
-                .entry(key)
-                .or_insert_with(|| (parsed.root_domain, parsed.is_ip, 0, parsed.ts));
-            entry.2 += 1;
-            if parsed.ts > entry.3 {
-                entry.3 = parsed.ts;
+            let entry = agg.entry(key).or_insert_with(|| AggValue {
+                root_domain: parsed.root_domain,
+                is_ip: parsed.is_ip,
+                hits: 0,
+                last_seen: parsed.ts,
+            });
+            entry.hits += 1;
+            if parsed.ts > entry.last_seen {
+                entry.last_seen = parsed.ts;
             }
         }
     }
@@ -322,14 +324,14 @@ fn read_and_aggregate(
 
     let rows: Vec<AuditHitBatchRow> = agg
         .into_iter()
-        .map(|((day, email, host), (root_domain, is_ip, hits, last_seen))| AuditHitBatchRow {
+        .map(|((day, email, host), val)| AuditHitBatchRow {
             day,
             email,
             host,
-            root_domain,
-            is_ip,
-            hits,
-            last_seen,
+            root_domain: val.root_domain,
+            is_ip: val.is_ip,
+            hits: val.hits,
+            last_seen: val.last_seen,
         })
         .collect();
 
