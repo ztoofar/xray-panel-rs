@@ -14,7 +14,12 @@ use serde_json::{json, Value};
 
 use crate::{
     config::Config,
-    db::{self, audit::AuditHitBatchRow, models::now, Db},
+    db::{
+        self,
+        audit::{AuditClientIpBatchRow, AuditHitBatchRow},
+        models::now,
+        Db,
+    },
     service,
     state::AppState,
     xray::identity::split_stat_email,
@@ -205,10 +210,12 @@ pub fn spawn(state: AppState) {
             .await;
 
             match batch_result {
-                Ok(Ok((next_offset, rows))) => {
+                Ok(Ok((next_offset, domain_rows, ip_rows))) => {
                     offset = next_offset;
-                    if !rows.is_empty() {
-                        if let Err(err) = db::audit::upsert_batch(&state.db, &rows).await {
+                    if !domain_rows.is_empty() || !ip_rows.is_empty() {
+                        if let Err(err) =
+                            db::audit::upsert_batch(&state.db, &domain_rows, &ip_rows).await
+                        {
                             tracing::warn!(error = %err, "audit batch upsert failed");
                         }
                     }
@@ -246,15 +253,17 @@ fn cutoff_day(retention_days: i64) -> String {
     cutoff.format("%Y-%m-%d").to_string()
 }
 
+type ReadBatchResult = (u64, Vec<AuditHitBatchRow>, Vec<AuditClientIpBatchRow>);
+
 fn read_and_aggregate(
     path: &Path,
     mut offset: u64,
     managed: bool,
     ignore_ips: bool,
-) -> Result<(u64, Vec<AuditHitBatchRow>)> {
+) -> Result<ReadBatchResult> {
     let meta = match std::fs::metadata(path) {
         Ok(m) => m,
-        Err(_) => return Ok((0, Vec::new())),
+        Err(_) => return Ok((0, Vec::new(), Vec::new())),
     };
     let file_len = meta.len();
     if file_len < offset {
@@ -263,9 +272,9 @@ fn read_and_aggregate(
     }
     if file_len == offset {
         if managed && file_len >= MAX_MANAGED_LOG_BYTES && truncate_log(path).is_ok() {
-            return Ok((0, Vec::new()));
+            return Ok((0, Vec::new(), Vec::new()));
         }
-        return Ok((offset, Vec::new()));
+        return Ok((offset, Vec::new(), Vec::new()));
     }
 
     let mut file = OpenOptions::new().read(true).open(path)?;
@@ -277,8 +286,14 @@ fn read_and_aggregate(
         is_ip: bool,
         hits: i64,
         last_seen: i64,
+        last_client_ip: String,
+    }
+    struct IpAggValue {
+        hits: i64,
+        last_seen: i64,
     }
     let mut agg: HashMap<(String, String, String), AggValue> = HashMap::new();
+    let mut ip_agg: HashMap<(String, String, String), IpAggValue> = HashMap::new();
     let mut bytes_read: usize = 0;
     let mut line = String::new();
 
@@ -297,6 +312,22 @@ fn read_and_aggregate(
         bytes_read += n;
 
         if let Some(parsed) = parse_access_line(&line) {
+            if !parsed.client_ip.is_empty() {
+                let ip_key = (
+                    parsed.day.clone(),
+                    parsed.email.clone(),
+                    parsed.client_ip.clone(),
+                );
+                let ip_entry = ip_agg.entry(ip_key).or_insert_with(|| IpAggValue {
+                    hits: 0,
+                    last_seen: parsed.ts,
+                });
+                ip_entry.hits += 1;
+                if parsed.ts > ip_entry.last_seen {
+                    ip_entry.last_seen = parsed.ts;
+                }
+            }
+
             if ignore_ips && parsed.is_ip {
                 continue;
             }
@@ -306,10 +337,14 @@ fn read_and_aggregate(
                 is_ip: parsed.is_ip,
                 hits: 0,
                 last_seen: parsed.ts,
+                last_client_ip: parsed.client_ip.clone(),
             });
             entry.hits += 1;
-            if parsed.ts > entry.last_seen {
+            if parsed.ts >= entry.last_seen {
                 entry.last_seen = parsed.ts;
+                if !parsed.client_ip.is_empty() {
+                    entry.last_client_ip = parsed.client_ip;
+                }
             }
         }
     }
@@ -322,7 +357,7 @@ fn read_and_aggregate(
         }
     }
 
-    let rows: Vec<AuditHitBatchRow> = agg
+    let domain_rows: Vec<AuditHitBatchRow> = agg
         .into_iter()
         .map(|((day, email, host), val)| AuditHitBatchRow {
             day,
@@ -332,10 +367,22 @@ fn read_and_aggregate(
             is_ip: val.is_ip,
             hits: val.hits,
             last_seen: val.last_seen,
+            last_client_ip: val.last_client_ip,
         })
         .collect();
 
-    Ok((offset, rows))
+    let ip_rows: Vec<AuditClientIpBatchRow> = ip_agg
+        .into_iter()
+        .map(|((day, email, client_ip), val)| AuditClientIpBatchRow {
+            day,
+            email,
+            client_ip,
+            hits: val.hits,
+            last_seen: val.last_seen,
+        })
+        .collect();
+
+    Ok((offset, domain_rows, ip_rows))
 }
 
 fn truncate_log(path: &Path) -> std::io::Result<()> {
@@ -348,6 +395,7 @@ pub struct ParsedAccessLine {
     pub day: String,
     pub ts: i64,
     pub email: String,
+    pub client_ip: String,
     pub host: String,
     pub root_domain: String,
     pub is_ip: bool,
@@ -365,6 +413,9 @@ pub fn parse_access_line(line: &str) -> Option<ParsedAccessLine> {
 
     // Only count accepted connections.
     let accepted_idx = trimmed.find(" accepted ")?;
+    let before_accepted = &trimmed[..accepted_idx];
+    let client_ip = extract_client_ip(before_accepted).unwrap_or_default();
+
     let after_accepted = &trimmed[accepted_idx + " accepted ".len()..];
     let target_token = after_accepted.split_whitespace().next()?;
 
@@ -394,10 +445,20 @@ pub fn parse_access_line(line: &str) -> Option<ParsedAccessLine> {
         day,
         ts,
         email,
+        client_ip,
         host,
         root_domain,
         is_ip,
     })
+}
+
+fn extract_client_ip(before_accepted: &str) -> Option<String> {
+    let from_idx = before_accepted.rfind(" from ")?;
+    let token = before_accepted[from_idx + " from ".len()..]
+        .split_whitespace()
+        .next()?;
+    let ip = normalize_target_host(token)?;
+    ip.parse::<IpAddr>().ok().map(|addr| addr.to_string())
 }
 
 fn parse_timestamp(line: &str) -> Option<(String, i64)> {
@@ -569,6 +630,7 @@ mod tests {
         let parsed = parse_access_line(line).expect("should parse");
         assert_eq!(parsed.day, "2026-12-20");
         assert_eq!(parsed.email, "alice@example.com");
+        assert_eq!(parsed.client_ip, "1.2.3.4");
         assert_eq!(parsed.host, "api.github.com");
         assert_eq!(parsed.root_domain, "github.com");
         assert!(!parsed.is_ip);
@@ -579,13 +641,15 @@ mod tests {
         let v4 = "2026/12/20 10:00:00 from tcp:1.2.3.4:5555 accepted udp:8.8.8.8:53 [in -> direct] email: 3:bob";
         let p4 = parse_access_line(v4).expect("ipv4");
         assert_eq!(p4.email, "bob");
+        assert_eq!(p4.client_ip, "1.2.3.4");
         assert_eq!(p4.host, "8.8.8.8");
         assert_eq!(p4.root_domain, "");
         assert!(p4.is_ip);
 
-        let v6 = "2026/12/20 10:00:01 from [::1]:5555 accepted tcp:[2606:4700::1]:443 [in -> direct] email: bob";
+        let v6 = "2026/12/20 10:00:01 from [240e:1234::1]:5555 accepted tcp:[2606:4700::1]:443 [in -> direct] email: bob";
         let p6 = parse_access_line(v6).expect("ipv6");
         assert_eq!(p6.email, "bob");
+        assert_eq!(p6.client_ip, "240e:1234::1");
         assert_eq!(p6.host, "2606:4700::1");
         assert!(p6.is_ip);
     }

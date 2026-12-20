@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use anyhow::Result;
 use serde::Serialize;
 use sqlx::{FromRow, QueryBuilder, Sqlite};
@@ -11,6 +13,16 @@ pub struct AuditHitBatchRow {
     pub host: String,
     pub root_domain: String,
     pub is_ip: bool,
+    pub hits: i64,
+    pub last_seen: i64,
+    pub last_client_ip: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct AuditClientIpBatchRow {
+    pub day: String,
+    pub email: String,
+    pub client_ip: String,
     pub hits: i64,
     pub last_seen: i64,
 }
@@ -31,15 +43,27 @@ pub struct AuditDomainStat {
     pub hits: i64,
     pub client_count: i64,
     pub last_seen: i64,
+    pub last_client_ip: String,
 }
 
-#[derive(Debug, Clone, Serialize, FromRow)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuditClientStat {
     pub email: String,
     pub hits: i64,
     pub unique_domains: i64,
     pub last_seen: i64,
+    pub last_client_ip: String,
+    pub client_ips: Vec<String>,
+}
+
+#[derive(Debug, Clone, FromRow)]
+struct AuditClientStatRow {
+    email: String,
+    hits: i64,
+    unique_domains: i64,
+    last_seen: i64,
+    last_client_ip: String,
 }
 
 #[derive(Debug, Clone, Serialize, FromRow)]
@@ -48,6 +72,7 @@ pub struct AuditDomainClientStat {
     pub email: String,
     pub hits: i64,
     pub last_seen: i64,
+    pub last_client_ip: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -60,21 +85,30 @@ pub struct AuditFilter {
     pub group_by_root: bool,
 }
 
-/// Batch upsert aggregated hits inside a single transaction.
-pub async fn upsert_batch(db: &Db, rows: &[AuditHitBatchRow]) -> Result<()> {
-    if rows.is_empty() {
+/// Batch upsert aggregated domain hits and client source IPs inside a single transaction.
+pub async fn upsert_batch(
+    db: &Db,
+    domain_rows: &[AuditHitBatchRow],
+    ip_rows: &[AuditClientIpBatchRow],
+) -> Result<()> {
+    if domain_rows.is_empty() && ip_rows.is_empty() {
         return Ok(());
     }
     let mut tx = db.begin().await?;
-    for row in rows {
+    for row in domain_rows {
         if row.hits <= 0 {
             continue;
         }
         sqlx::query(
-            "INSERT INTO audit_domain_daily (day, email, host, root_domain, is_ip, hits, last_seen)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO audit_domain_daily (day, email, host, root_domain, is_ip, hits, last_seen, last_client_ip)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(day, email, host) DO UPDATE SET
                hits = hits + excluded.hits,
+               last_client_ip = CASE
+                 WHEN excluded.last_client_ip != '' AND excluded.last_seen >= last_seen
+                   THEN excluded.last_client_ip
+                 ELSE last_client_ip
+               END,
                last_seen = MAX(last_seen, excluded.last_seen),
                root_domain = excluded.root_domain,
                is_ip = excluded.is_ip",
@@ -84,6 +118,26 @@ pub async fn upsert_batch(db: &Db, rows: &[AuditHitBatchRow]) -> Result<()> {
         .bind(&row.host)
         .bind(&row.root_domain)
         .bind(if row.is_ip { 1_i64 } else { 0_i64 })
+        .bind(row.hits)
+        .bind(row.last_seen)
+        .bind(&row.last_client_ip)
+        .execute(&mut *tx)
+        .await?;
+    }
+    for row in ip_rows {
+        if row.hits <= 0 || row.client_ip.is_empty() {
+            continue;
+        }
+        sqlx::query(
+            "INSERT INTO audit_client_ip_daily (day, email, client_ip, hits, last_seen)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(day, email, client_ip) DO UPDATE SET
+               hits = hits + excluded.hits,
+               last_seen = MAX(last_seen, excluded.last_seen)",
+        )
+        .bind(&row.day)
+        .bind(&row.email)
+        .bind(&row.client_ip)
         .bind(row.hits)
         .bind(row.last_seen)
         .execute(&mut *tx)
@@ -99,17 +153,28 @@ pub async fn prune_before(db: &Db, cutoff_day: &str) -> Result<u64> {
         .bind(cutoff_day)
         .execute(db)
         .await?;
+    let _ = sqlx::query("DELETE FROM audit_client_ip_daily WHERE day < ?1")
+        .bind(cutoff_day)
+        .execute(db)
+        .await?;
     Ok(res.rows_affected())
 }
 
 /// Clear audit records (optionally scoped to a single client email).
 pub async fn clear(db: &Db, email: Option<&str>) -> Result<u64> {
     let res = if let Some(email) = email.map(str::trim).filter(|v| !v.is_empty()) {
+        let _ = sqlx::query("DELETE FROM audit_client_ip_daily WHERE email = ?1")
+            .bind(email)
+            .execute(db)
+            .await?;
         sqlx::query("DELETE FROM audit_domain_daily WHERE email = ?1")
             .bind(email)
             .execute(db)
             .await?
     } else {
+        let _ = sqlx::query("DELETE FROM audit_client_ip_daily")
+            .execute(db)
+            .await?;
         sqlx::query("DELETE FROM audit_domain_daily")
             .execute(db)
             .await?
@@ -185,13 +250,16 @@ pub async fn top_domains(
     push_common_where(&mut count_qb, filter);
     let total: i64 = count_qb.build_query_scalar().fetch_one(db).await?;
 
+    // SQLite guarantees bare columns in a GROUP BY with MAX(last_seen) come
+    // from the row achieving the maximum `last_seen`.
     let mut qb: QueryBuilder<'_, Sqlite> = QueryBuilder::new(format!(
         "SELECT
             {expr} AS domain,
             MAX(is_ip) AS is_ip,
             SUM(hits) AS hits,
             COUNT(DISTINCT email) AS client_count,
-            MAX(last_seen) AS last_seen
+            MAX(last_seen) AS last_seen,
+            last_client_ip
          FROM audit_domain_daily"
     ));
     push_common_where(&mut qb, filter);
@@ -217,15 +285,73 @@ pub async fn top_clients(
             email,
             SUM(hits) AS hits,
             COUNT(DISTINCT {expr}) AS unique_domains,
-            MAX(last_seen) AS last_seen
+            MAX(last_seen) AS last_seen,
+            last_client_ip
          FROM audit_domain_daily"
     ));
     push_common_where(&mut qb, filter);
     qb.push(" GROUP BY email ORDER BY hits DESC, last_seen DESC LIMIT ")
         .push_bind(limit);
 
-    let items: Vec<AuditClientStat> = qb.build_query_as().fetch_all(db).await?;
+    let rows: Vec<AuditClientStatRow> = qb.build_query_as().fetch_all(db).await?;
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let ip_map = load_client_ips(db, filter.from_day.as_deref(), filter.to_day.as_deref()).await?;
+
+    let items = rows
+        .into_iter()
+        .map(|row| {
+            let mut ips = ip_map.get(&row.email).cloned().unwrap_or_default();
+            if ips.is_empty() && !row.last_client_ip.is_empty() {
+                ips.push(row.last_client_ip.clone());
+            }
+            let last_client_ip = if !row.last_client_ip.is_empty() {
+                row.last_client_ip
+            } else {
+                ips.first().cloned().unwrap_or_default()
+            };
+            AuditClientStat {
+                email: row.email,
+                hits: row.hits,
+                unique_domains: row.unique_domains,
+                last_seen: row.last_seen,
+                last_client_ip,
+                client_ips: ips,
+            }
+        })
+        .collect();
+
     Ok(items)
+}
+
+async fn load_client_ips(
+    db: &Db,
+    from_day: Option<&str>,
+    to_day: Option<&str>,
+) -> Result<HashMap<String, Vec<String>>> {
+    let mut qb: QueryBuilder<'_, Sqlite> = QueryBuilder::new(
+        "SELECT email, client_ip, MAX(last_seen) AS last_seen, SUM(hits) AS hits
+         FROM audit_client_ip_daily WHERE 1=1",
+    );
+    if let Some(from) = from_day {
+        qb.push(" AND day >= ").push_bind(from);
+    }
+    if let Some(to) = to_day {
+        qb.push(" AND day <= ").push_bind(to);
+    }
+    qb.push(" GROUP BY email, client_ip ORDER BY email ASC, last_seen DESC, hits DESC");
+
+    let rows: Vec<(String, String, i64, i64)> = qb.build_query_as().fetch_all(db).await?;
+    let mut map: HashMap<String, Vec<String>> = HashMap::new();
+    for (email, ip, _, _) in rows {
+        let entry = map.entry(email).or_default();
+        if entry.len() < 10 {
+            entry.push(ip);
+        }
+    }
+    Ok(map)
 }
 
 pub async fn domain_clients(
@@ -247,7 +373,8 @@ pub async fn domain_clients(
         "SELECT
             email,
             SUM(hits) AS hits,
-            MAX(last_seen) AS last_seen
+            MAX(last_seen) AS last_seen,
+            last_client_ip
          FROM audit_domain_daily",
     );
     push_common_where(&mut qb, filter);
@@ -293,6 +420,7 @@ mod tests {
                     is_ip: false,
                     hits: 3,
                     last_seen: 1000,
+                    last_client_ip: "1.2.3.4".into(),
                 },
                 AuditHitBatchRow {
                     day: "2026-12-20".into(),
@@ -302,6 +430,7 @@ mod tests {
                     is_ip: false,
                     hits: 2,
                     last_seen: 2000,
+                    last_client_ip: "5.6.7.8".into(),
                 },
                 AuditHitBatchRow {
                     day: "2026-12-20".into(),
@@ -311,6 +440,23 @@ mod tests {
                     is_ip: true,
                     hits: 5,
                     last_seen: 2100,
+                    last_client_ip: "9.9.9.9".into(),
+                },
+            ],
+            &[
+                AuditClientIpBatchRow {
+                    day: "2026-12-19".into(),
+                    email: "alice".into(),
+                    client_ip: "1.2.3.4".into(),
+                    hits: 3,
+                    last_seen: 1000,
+                },
+                AuditClientIpBatchRow {
+                    day: "2026-12-20".into(),
+                    email: "alice".into(),
+                    client_ip: "5.6.7.8".into(),
+                    hits: 2,
+                    last_seen: 2000,
                 },
             ],
         )
@@ -328,7 +474,9 @@ mod tests {
                 is_ip: false,
                 hits: 4,
                 last_seen: 2500,
+                last_client_ip: "5.6.7.8".into(),
             }],
+            &[],
         )
         .await
         .unwrap();
@@ -348,6 +496,12 @@ mod tests {
         assert_eq!(domains[0].domain, "github.com");
         assert_eq!(domains[0].hits, 9);
         assert_eq!(domains[0].last_seen, 2500);
+        assert_eq!(domains[0].last_client_ip, "5.6.7.8");
+
+        let clients = top_clients(&pool, &filter_root, 10).await.unwrap();
+        assert_eq!(clients.len(), 1);
+        assert_eq!(clients[0].email, "alice");
+        assert_eq!(clients[0].client_ips, vec!["5.6.7.8", "1.2.3.4"]);
 
         let filter_host = AuditFilter {
             include_ip: true,

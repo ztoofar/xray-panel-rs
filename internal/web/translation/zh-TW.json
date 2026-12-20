@@ -172,6 +172,7 @@
       "columns": {
         "domain": "網站 / 目標主機",
         "client": "客戶端",
+        "clientIp": "客戶端 IP",
         "hits": "存取次數",
         "clientCount": "存取客戶端數",
         "uniqueDomains": "存取網站數",

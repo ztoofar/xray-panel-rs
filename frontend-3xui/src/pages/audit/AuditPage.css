@@ -55,6 +55,11 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
+.audit-ip-tag {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  margin-inline-end: 0;
+}
+
 .audit-log-meta {
   font-size: 12px;
   opacity: 0.75;

@@ -172,6 +172,7 @@
       "columns": {
         "domain": "Website / Target Host",
         "client": "Client",
+        "clientIp": "Client IP",
         "hits": "Visits",
         "clientCount": "Clients",
         "uniqueDomains": "Websites",

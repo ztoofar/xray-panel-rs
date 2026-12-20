@@ -38,6 +38,7 @@ export interface AuditDomainStat {
   hits: number;
   clientCount: number;
   lastSeen: number;
+  lastClientIp: string;
 }
 
 export interface AuditClientStat {
@@ -45,6 +46,8 @@ export interface AuditClientStat {
   hits: number;
   uniqueDomains: number;
   lastSeen: number;
+  lastClientIp: string;
+  clientIps: string[];
 }
 
 export interface AuditSummaryResponse {
@@ -72,6 +75,7 @@ export interface AuditDomainClientStat {
   email: string;
   hits: number;
   lastSeen: number;
+  lastClientIp: string;
 }
 
 export interface AuditDomainClientsResponse {

@@ -172,6 +172,7 @@
       "columns": {
         "domain": "网站 / 目标主机",
         "client": "客户端",
+        "clientIp": "客户端 IP",
         "hits": "访问次数",
         "clientCount": "访问客户端数",
         "uniqueDomains": "访问网站数",

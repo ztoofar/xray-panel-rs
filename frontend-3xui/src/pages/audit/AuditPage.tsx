@@ -3,13 +3,14 @@ import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
-  App,
   Button,
   Card,
+  ConfigProvider,
   Empty,
   Form,
   Input,
   InputNumber,
+  Layout,
   Modal,
   Popconfirm,
   Segmented,
@@ -22,6 +23,7 @@ import {
   Tag,
   Tooltip,
   Typography,
+  message,
 } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import {
@@ -33,6 +35,9 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 
+import AppSidebar from '@/layouts/AppSidebar';
+import { useTheme } from '@/hooks/useTheme';
+import { setMessageInstance } from '@/utils/messageBus';
 import {
   useAuditDomainClients,
   useAuditSettings,
@@ -68,10 +73,36 @@ function formatTimestamp(sec: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+function renderClientIpList(ips: string[], fallbackIp: string) {
+  const list = ips && ips.length > 0 ? ips : fallbackIp ? [fallbackIp] : [];
+  if (list.length === 0) return '-';
+  const visible = list.slice(0, 3);
+  const rest = list.slice(3);
+  return (
+    <Space size={[4, 4]} wrap>
+      {visible.map((ip) => (
+        <Tag key={ip} className="audit-ip-tag">
+          {ip}
+        </Tag>
+      ))}
+      {rest.length > 0 ? (
+        <Tooltip title={rest.join(', ')}>
+          <Tag>+{rest.length}</Tag>
+        </Tooltip>
+      ) : null}
+    </Space>
+  );
+}
+
 export default function AuditPage() {
   const { t } = useTranslation();
-  const { message } = App.useApp();
+  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const [messageApi, messageContextHolder] = message.useMessage();
   const [searchParams, setSearchParams] = useSearchParams();
+
+  useEffect(() => {
+    setMessageInstance(messageApi);
+  }, [messageApi]);
 
   const initialEmail = searchParams.get('email') || undefined;
 
@@ -169,11 +200,11 @@ export default function AuditPage() {
   const handleToggleEnabled = async (checked: boolean) => {
     try {
       await updateSettings.mutateAsync({ enabled: checked });
-      message.success(
+      messageApi.success(
         checked ? t('pages.audit.enabledToast') : t('pages.audit.disabledToast'),
       );
     } catch (err) {
-      message.error((err as Error).message || t('somethingWentWrong'));
+      messageApi.error((err as Error).message || t('somethingWentWrong'));
     }
   };
 
@@ -193,19 +224,19 @@ export default function AuditPage() {
         ignoreIps: values.ignoreIps,
       });
       setSettingsModalOpen(false);
-      message.success(t('pages.audit.settingsSaved'));
+      messageApi.success(t('pages.audit.settingsSaved'));
     } catch (err) {
       if (err && typeof err === 'object' && 'errorFields' in err) return;
-      message.error((err as Error).message || t('somethingWentWrong'));
+      messageApi.error((err as Error).message || t('somethingWentWrong'));
     }
   };
 
   const handleClear = async () => {
     try {
       const res = await clearAudit.mutateAsync({ email: selectedEmail });
-      message.success(t('pages.audit.clearedToast', { count: res.deleted }));
+      messageApi.success(t('pages.audit.clearedToast', { count: res.deleted }));
     } catch (err) {
-      message.error((err as Error).message || t('somethingWentWrong'));
+      messageApi.error((err as Error).message || t('somethingWentWrong'));
     }
   };
 
@@ -227,10 +258,18 @@ export default function AuditPage() {
       ),
     },
     {
+      title: t('pages.audit.columns.clientIp'),
+      dataIndex: 'lastClientIp',
+      key: 'lastClientIp',
+      width: 170,
+      render: (ip: string) =>
+        ip ? <Tag className="audit-ip-tag">{ip}</Tag> : '-',
+    },
+    {
       title: t('pages.audit.columns.hits'),
       dataIndex: 'hits',
       key: 'hits',
-      width: 140,
+      width: 120,
       align: 'right',
       render: (hits: number) => hits.toLocaleString(),
     },
@@ -238,7 +277,7 @@ export default function AuditPage() {
       title: t('pages.audit.columns.clientCount'),
       dataIndex: 'clientCount',
       key: 'clientCount',
-      width: 140,
+      width: 130,
       align: 'right',
       render: (count: number, record) => (
         <Button
@@ -257,7 +296,7 @@ export default function AuditPage() {
       title: t('pages.audit.columns.lastSeen'),
       dataIndex: 'lastSeen',
       key: 'lastSeen',
-      width: 190,
+      width: 185,
       render: (ts: number) => formatTimestamp(ts),
     },
   ];
@@ -270,10 +309,17 @@ export default function AuditPage() {
       render: (email: string) => <Typography.Text strong>{email}</Typography.Text>,
     },
     {
+      title: t('pages.audit.columns.clientIp'),
+      dataIndex: 'clientIps',
+      key: 'clientIps',
+      width: 240,
+      render: (ips: string[], record) => renderClientIpList(ips, record.lastClientIp),
+    },
+    {
       title: t('pages.audit.columns.hits'),
       dataIndex: 'hits',
       key: 'hits',
-      width: 140,
+      width: 120,
       align: 'right',
       render: (hits: number) => hits.toLocaleString(),
     },
@@ -281,7 +327,7 @@ export default function AuditPage() {
       title: t('pages.audit.columns.uniqueDomains'),
       dataIndex: 'uniqueDomains',
       key: 'uniqueDomains',
-      width: 140,
+      width: 130,
       align: 'right',
       render: (count: number) => count.toLocaleString(),
     },
@@ -289,7 +335,7 @@ export default function AuditPage() {
       title: t('pages.audit.columns.lastSeen'),
       dataIndex: 'lastSeen',
       key: 'lastSeen',
-      width: 190,
+      width: 185,
       render: (ts: number) => formatTimestamp(ts),
     },
     {
@@ -332,10 +378,18 @@ export default function AuditPage() {
       ),
     },
     {
+      title: t('pages.audit.columns.clientIp'),
+      dataIndex: 'lastClientIp',
+      key: 'lastClientIp',
+      width: 165,
+      render: (ip: string) =>
+        ip ? <Tag className="audit-ip-tag">{ip}</Tag> : '-',
+    },
+    {
       title: t('pages.audit.columns.hits'),
       dataIndex: 'hits',
       key: 'hits',
-      width: 120,
+      width: 110,
       align: 'right',
       render: (hits: number) => hits.toLocaleString(),
     },
@@ -343,7 +397,7 @@ export default function AuditPage() {
       title: t('pages.audit.columns.lastSeen'),
       dataIndex: 'lastSeen',
       key: 'lastSeen',
-      width: 180,
+      width: 175,
       render: (ts: number) => formatTimestamp(ts),
     },
   ];
@@ -355,282 +409,303 @@ export default function AuditPage() {
     activeClients: 0,
   };
   const sniffingDisabled = settings?.sniffingDisabledInbounds ?? [];
+  const pageClass = isDark ? (isUltra ? 'ultra-dark' : 'dark') : '';
 
   return (
-    <div className="audit-page">
-      <Card className="audit-header-card">
-        <div className="audit-header-row">
-          <div className="audit-header-title">
-            <GlobalOutlined style={{ fontSize: 20 }} />
-            <h2>{t('pages.audit.title')}</h2>
-            <Switch
-              checked={Boolean(settings?.enabled)}
-              loading={settingsQuery.isLoading || updateSettings.isPending}
-              checkedChildren={t('enabled')}
-              unCheckedChildren={t('disabled')}
-              onChange={handleToggleEnabled}
-            />
-            {settings?.enabled ? (
-              <Tooltip title={settings.logPath}>
-                <Tag color="blue">
-                  {settings.logManaged
-                    ? t('pages.audit.managedLog')
-                    : t('pages.audit.customLog')}
-                  {' · '}
-                  {formatBytes(settings.logSizeBytes)}
-                </Tag>
-              </Tooltip>
-            ) : (
-              <Tag>{t('pages.audit.pausedTag')}</Tag>
-            )}
-          </div>
-          <Space wrap>
-            <Button icon={<SettingOutlined />} onClick={openSettingsModal}>
-              {t('pages.audit.settingsBtn')}
-            </Button>
-            <Popconfirm
-              title={
-                selectedEmail
-                  ? t('pages.audit.clearClientConfirm', { email: selectedEmail })
-                  : t('pages.audit.clearAllConfirm')
-              }
-              onConfirm={handleClear}
-              okButtonProps={{ danger: true }}
-            >
-              <Button danger icon={<DeleteOutlined />} loading={clearAudit.isPending}>
-                {selectedEmail ? t('pages.audit.clearClientBtn') : t('pages.audit.clearAllBtn')}
-              </Button>
-            </Popconfirm>
-            <Button
-              icon={<ReloadOutlined />}
-              loading={summaryQuery.isFetching}
-              onClick={handleRefresh}
-            >
-              {t('refresh')}
-            </Button>
-          </Space>
-        </div>
-      </Card>
+    <ConfigProvider theme={antdThemeConfig}>
+      {messageContextHolder}
+      <Layout className={pageClass}>
+        <AppSidebar />
+        <Layout className="content-shell">
+          <Layout.Content id="content-layout" className="content-area">
+            <div className="audit-page">
+              <Card className="audit-header-card">
+                <div className="audit-header-row">
+                  <div className="audit-header-title">
+                    <GlobalOutlined style={{ fontSize: 20 }} />
+                    <h2>{t('pages.audit.title')}</h2>
+                    <Switch
+                      checked={Boolean(settings?.enabled)}
+                      loading={settingsQuery.isLoading || updateSettings.isPending}
+                      checkedChildren={t('enabled')}
+                      unCheckedChildren={t('disabled')}
+                      onChange={handleToggleEnabled}
+                    />
+                    {settings?.enabled ? (
+                      <Tooltip title={settings.logPath}>
+                        <Tag color="blue">
+                          {settings.logManaged
+                            ? t('pages.audit.managedLog')
+                            : t('pages.audit.customLog')}
+                          {' · '}
+                          {formatBytes(settings.logSizeBytes)}
+                        </Tag>
+                      </Tooltip>
+                    ) : (
+                      <Tag>{t('pages.audit.pausedTag')}</Tag>
+                    )}
+                  </div>
+                  <Space wrap>
+                    <Button icon={<SettingOutlined />} onClick={openSettingsModal}>
+                      {t('pages.audit.settingsBtn')}
+                    </Button>
+                    <Popconfirm
+                      title={
+                        selectedEmail
+                          ? t('pages.audit.clearClientConfirm', { email: selectedEmail })
+                          : t('pages.audit.clearAllConfirm')
+                      }
+                      onConfirm={handleClear}
+                      okButtonProps={{ danger: true }}
+                    >
+                      <Button danger icon={<DeleteOutlined />} loading={clearAudit.isPending}>
+                        {selectedEmail
+                          ? t('pages.audit.clearClientBtn')
+                          : t('pages.audit.clearAllBtn')}
+                      </Button>
+                    </Popconfirm>
+                    <Button
+                      icon={<ReloadOutlined />}
+                      loading={summaryQuery.isFetching}
+                      onClick={handleRefresh}
+                    >
+                      {t('refresh')}
+                    </Button>
+                  </Space>
+                </div>
+              </Card>
 
-      {settings && !settings.enabled ? (
-        <Alert type="info" showIcon message={t('pages.audit.disabledHint')} />
-      ) : null}
+              {settings && !settings.enabled ? (
+                <Alert type="info" showIcon message={t('pages.audit.disabledHint')} />
+              ) : null}
 
-      {settings?.enabled && sniffingDisabled.length > 0 ? (
-        <Alert
-          type="warning"
-          showIcon
-          closable
-          message={t('pages.audit.sniffingWarningTitle')}
-          description={t('pages.audit.sniffingWarningDesc', {
-            inbounds: sniffingDisabled
-              .map((i) => i.remark || i.tag || `#${i.id}`)
-              .join(', '),
-          })}
-        />
-      ) : null}
+              {settings?.enabled && sniffingDisabled.length > 0 ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  closable
+                  message={t('pages.audit.sniffingWarningTitle')}
+                  description={t('pages.audit.sniffingWarningDesc', {
+                    inbounds: sniffingDisabled
+                      .map((i) => i.remark || i.tag || `#${i.id}`)
+                      .join(', '),
+                  })}
+                />
+              ) : null}
 
-      <div className="audit-stat-grid">
-        <Card size="small">
-          <Statistic title={t('pages.audit.stats.totalHits')} value={totals.totalHits} />
-        </Card>
-        <Card size="small">
-          <Statistic title={t('pages.audit.stats.uniqueDomains')} value={totals.uniqueDomains} />
-        </Card>
-        <Card size="small">
-          <Statistic title={t('pages.audit.stats.activeClients')} value={totals.activeClients} />
-        </Card>
-      </div>
+              <div className="audit-stat-grid">
+                <Card size="small">
+                  <Statistic title={t('pages.audit.stats.totalHits')} value={totals.totalHits} />
+                </Card>
+                <Card size="small">
+                  <Statistic
+                    title={t('pages.audit.stats.uniqueDomains')}
+                    value={totals.uniqueDomains}
+                  />
+                </Card>
+                <Card size="small">
+                  <Statistic
+                    title={t('pages.audit.stats.activeClients')}
+                    value={totals.activeClients}
+                  />
+                </Card>
+              </div>
 
-      <Card>
-        <div className="audit-filters-bar" style={{ marginBottom: 16 }}>
-          <Segmented
-            value={days}
-            onChange={(val) => {
-              setDays(String(val));
-              setPage(1);
-            }}
-            options={[
-              { label: t('pages.audit.range.today'), value: '1' },
-              { label: t('pages.audit.range.7d'), value: '7' },
-              { label: t('pages.audit.range.30d'), value: '30' },
-              { label: t('pages.audit.range.all'), value: 'all' },
-            ]}
-          />
-          <Segmented
-            value={groupBy}
-            onChange={(val) => {
-              setGroupBy(val as 'root' | 'host');
-              setPage(1);
-            }}
-            options={[
-              { label: t('pages.audit.groupBy.root'), value: 'root' },
-              { label: t('pages.audit.groupBy.host'), value: 'host' },
-            ]}
-          />
-          <Select
-            allowClear
-            showSearch
-            style={{ minWidth: 220 }}
-            placeholder={t('pages.audit.filterClientPlaceholder')}
-            value={selectedEmail}
-            onChange={(val) => handleSelectEmail(val)}
-            options={clientSelectOptions}
-            optionFilterProp="label"
-          />
-          <Input
-            allowClear
-            style={{ width: 240 }}
-            prefix={<SearchOutlined />}
-            placeholder={t('pages.audit.searchDomainPlaceholder')}
-            value={searchInput}
-            onChange={(e) => {
-              const v = e.target.value;
-              setSearchInput(v);
-              if (v === '') {
-                setSearchQuery('');
-                setPage(1);
-              }
-            }}
-            onPressEnter={() => {
-              setSearchQuery(searchInput.trim());
-              setPage(1);
-            }}
-          />
-          <Space size={6}>
-            <Switch
-              size="small"
-              checked={includeIp}
-              onChange={(checked) => {
-                setIncludeIp(checked);
-                setPage(1);
-              }}
-            />
-            <span>{t('pages.audit.includeIp')}</span>
-          </Space>
-        </div>
+              <Card>
+                <div className="audit-filters-bar" style={{ marginBottom: 16 }}>
+                  <Segmented
+                    value={days}
+                    onChange={(val) => {
+                      setDays(String(val));
+                      setPage(1);
+                    }}
+                    options={[
+                      { label: t('pages.audit.range.today'), value: '1' },
+                      { label: t('pages.audit.range.7d'), value: '7' },
+                      { label: t('pages.audit.range.30d'), value: '30' },
+                      { label: t('pages.audit.range.all'), value: 'all' },
+                    ]}
+                  />
+                  <Segmented
+                    value={groupBy}
+                    onChange={(val) => {
+                      setGroupBy(val as 'root' | 'host');
+                      setPage(1);
+                    }}
+                    options={[
+                      { label: t('pages.audit.groupBy.root'), value: 'root' },
+                      { label: t('pages.audit.groupBy.host'), value: 'host' },
+                    ]}
+                  />
+                  <Select
+                    allowClear
+                    showSearch
+                    style={{ minWidth: 220 }}
+                    placeholder={t('pages.audit.filterClientPlaceholder')}
+                    value={selectedEmail}
+                    onChange={(val) => handleSelectEmail(val)}
+                    options={clientSelectOptions}
+                    optionFilterProp="label"
+                  />
+                  <Input
+                    allowClear
+                    style={{ width: 240 }}
+                    prefix={<SearchOutlined />}
+                    placeholder={t('pages.audit.searchDomainPlaceholder')}
+                    value={searchInput}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setSearchInput(v);
+                      if (v === '') {
+                        setSearchQuery('');
+                        setPage(1);
+                      }
+                    }}
+                    onPressEnter={() => {
+                      setSearchQuery(searchInput.trim());
+                      setPage(1);
+                    }}
+                  />
+                  <Space size={6}>
+                    <Switch
+                      size="small"
+                      checked={includeIp}
+                      onChange={(checked) => {
+                        setIncludeIp(checked);
+                        setPage(1);
+                      }}
+                    />
+                    <span>{t('pages.audit.includeIp')}</span>
+                  </Space>
+                </div>
 
-        <Tabs
-          activeKey={activeTab}
-          onChange={setActiveTab}
-          items={[
-            {
-              key: 'domains',
-              label: (
-                <span>
-                  <GlobalOutlined /> {t('pages.audit.tabs.domains')}
-                </span>
-              ),
-              children: (
-                <Table<AuditDomainStat>
-                  rowKey={(r) => `${r.domain}-${r.isIp ? 'ip' : 'dom'}`}
-                  columns={domainColumns}
-                  dataSource={summaryQuery.data?.domains.items ?? []}
-                  loading={summaryQuery.isLoading || summaryQuery.isFetching}
-                  size="middle"
-                  locale={{ emptyText: <Empty description={t('pages.audit.empty')} /> }}
-                  pagination={{
-                    current: page,
-                    pageSize,
-                    total: summaryQuery.data?.domains.total ?? 0,
-                    showSizeChanger: true,
-                    pageSizeOptions: ['20', '50', '100', '200'],
-                    onChange: (nextPage, nextSize) => {
-                      setPage(nextPage);
-                      setPageSize(nextSize);
+                <Tabs
+                  activeKey={activeTab}
+                  onChange={setActiveTab}
+                  items={[
+                    {
+                      key: 'domains',
+                      label: (
+                        <span>
+                          <GlobalOutlined /> {t('pages.audit.tabs.domains')}
+                        </span>
+                      ),
+                      children: (
+                        <Table<AuditDomainStat>
+                          rowKey={(r) => `${r.domain}-${r.isIp ? 'ip' : 'dom'}`}
+                          columns={domainColumns}
+                          dataSource={summaryQuery.data?.domains.items ?? []}
+                          loading={summaryQuery.isLoading || summaryQuery.isFetching}
+                          size="middle"
+                          scroll={{ x: 760 }}
+                          locale={{ emptyText: <Empty description={t('pages.audit.empty')} /> }}
+                          pagination={{
+                            current: page,
+                            pageSize,
+                            total: summaryQuery.data?.domains.total ?? 0,
+                            showSizeChanger: true,
+                            pageSizeOptions: ['20', '50', '100', '200'],
+                            onChange: (nextPage, nextSize) => {
+                              setPage(nextPage);
+                              setPageSize(nextSize);
+                            },
+                          }}
+                        />
+                      ),
                     },
-                  }}
+                    {
+                      key: 'clients',
+                      label: (
+                        <span>
+                          <TeamOutlined /> {t('pages.audit.tabs.clients')}
+                        </span>
+                      ),
+                      children: (
+                        <Table<AuditClientStat>
+                          rowKey="email"
+                          columns={clientColumns}
+                          dataSource={summaryQuery.data?.clients ?? []}
+                          loading={summaryQuery.isLoading || summaryQuery.isFetching}
+                          size="middle"
+                          scroll={{ x: 860 }}
+                          locale={{ emptyText: <Empty description={t('pages.audit.empty')} /> }}
+                          pagination={{
+                            pageSize: 25,
+                            showSizeChanger: true,
+                          }}
+                        />
+                      ),
+                    },
+                  ]}
                 />
-              ),
-            },
-            {
-              key: 'clients',
-              label: (
-                <span>
-                  <TeamOutlined /> {t('pages.audit.tabs.clients')}
-                </span>
-              ),
-              children: (
-                <Table<AuditClientStat>
+              </Card>
+
+              <Modal
+                title={t('pages.audit.settingsModalTitle')}
+                open={settingsModalOpen}
+                onOk={handleSaveSettings}
+                onCancel={() => setSettingsModalOpen(false)}
+                confirmLoading={updateSettings.isPending}
+              >
+                <Form form={settingsForm} layout="vertical">
+                  <Form.Item
+                    name="retentionDays"
+                    label={t('pages.audit.retentionDaysLabel')}
+                    extra={t('pages.audit.retentionDaysHelp')}
+                    rules={[{ required: true }]}
+                  >
+                    <InputNumber min={1} max={365} style={{ width: '100%' }} />
+                  </Form.Item>
+                  <Form.Item
+                    name="ignoreIps"
+                    label={t('pages.audit.ignoreIpsLabel')}
+                    extra={t('pages.audit.ignoreIpsHelp')}
+                    valuePropName="checked"
+                  >
+                    <Switch />
+                  </Form.Item>
+                  {settings ? (
+                    <div className="audit-log-meta">
+                      <div>
+                        {t('pages.audit.logPathLabel')}: <code>{settings.logPath}</code>
+                      </div>
+                      <div>
+                        {t('pages.audit.logSizeLabel')}: {formatBytes(settings.logSizeBytes)}
+                      </div>
+                    </div>
+                  ) : null}
+                </Form>
+              </Modal>
+
+              <Modal
+                title={
+                  inspectDomain
+                    ? t('pages.audit.domainClientsTitle', { domain: inspectDomain })
+                    : ''
+                }
+                open={!!inspectDomain}
+                onCancel={() => setInspectDomain(null)}
+                footer={null}
+                width={720}
+              >
+                <Table<AuditDomainClientStat>
                   rowKey="email"
-                  columns={clientColumns}
-                  dataSource={summaryQuery.data?.clients ?? []}
-                  loading={summaryQuery.isLoading || summaryQuery.isFetching}
-                  size="middle"
-                  locale={{ emptyText: <Empty description={t('pages.audit.empty')} /> }}
+                  columns={inspectColumns}
+                  dataSource={domainClientsQuery.data?.items ?? []}
+                  loading={domainClientsQuery.isLoading || domainClientsQuery.isFetching}
+                  size="small"
                   pagination={{
-                    pageSize: 25,
-                    showSizeChanger: true,
+                    current: inspectPage,
+                    pageSize: 50,
+                    total: domainClientsQuery.data?.total ?? 0,
+                    onChange: (p) => setInspectPage(p),
                   }}
                 />
-              ),
-            },
-          ]}
-        />
-      </Card>
-
-      <Modal
-        title={t('pages.audit.settingsModalTitle')}
-        open={settingsModalOpen}
-        onOk={handleSaveSettings}
-        onCancel={() => setSettingsModalOpen(false)}
-        confirmLoading={updateSettings.isPending}
-      >
-        <Form form={settingsForm} layout="vertical">
-          <Form.Item
-            name="retentionDays"
-            label={t('pages.audit.retentionDaysLabel')}
-            extra={t('pages.audit.retentionDaysHelp')}
-            rules={[{ required: true }]}
-          >
-            <InputNumber min={1} max={365} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="ignoreIps"
-            label={t('pages.audit.ignoreIpsLabel')}
-            extra={t('pages.audit.ignoreIpsHelp')}
-            valuePropName="checked"
-          >
-            <Switch />
-          </Form.Item>
-          {settings ? (
-            <div className="audit-log-meta">
-              <div>
-                {t('pages.audit.logPathLabel')}: <code>{settings.logPath}</code>
-              </div>
-              <div>
-                {t('pages.audit.logSizeLabel')}: {formatBytes(settings.logSizeBytes)}
-              </div>
+              </Modal>
             </div>
-          ) : null}
-        </Form>
-      </Modal>
-
-      <Modal
-        title={
-          inspectDomain
-            ? t('pages.audit.domainClientsTitle', { domain: inspectDomain })
-            : ''
-        }
-        open={!!inspectDomain}
-        onCancel={() => setInspectDomain(null)}
-        footer={null}
-        width={640}
-      >
-        <Table<AuditDomainClientStat>
-          rowKey="email"
-          columns={inspectColumns}
-          dataSource={domainClientsQuery.data?.items ?? []}
-          loading={domainClientsQuery.isLoading || domainClientsQuery.isFetching}
-          size="small"
-          pagination={{
-            current: inspectPage,
-            pageSize: 50,
-            total: domainClientsQuery.data?.total ?? 0,
-            onChange: (p) => setInspectPage(p),
-          }}
-        />
-      </Modal>
-    </div>
+          </Layout.Content>
+        </Layout>
+      </Layout>
+    </ConfigProvider>
   );
 }
