@@ -526,7 +526,9 @@ fn parse_trojan(link: &str) -> Result<ParsedOutbound> {
             "protocol": "trojan",
             "tag": fragment(&url),
             "settings": {
-                "servers": [{"address": host, "port": port, "password": password}]
+                "address": host,
+                "port": port,
+                "password": password
             },
             "streamSettings": stream,
         }),
@@ -678,11 +680,10 @@ fn parse_vmess(link: &str) -> Result<ParsedOutbound> {
             "protocol": "vmess",
             "tag": get_str(j, "ps", ""),
             "settings": {
-                "vnext": [{
-                    "address": get_str(j, "add", ""),
-                    "port": port,
-                    "users": [{"id": get_str(j, "id", ""), "security": scy}]
-                }]
+                "address": get_str(j, "add", ""),
+                "port": port,
+                "id": get_str(j, "id", ""),
+                "security": scy
             },
             "streamSettings": stream,
         }),
@@ -770,12 +771,10 @@ fn parse_shadowsocks(link: &str) -> Result<ParsedOutbound> {
             "protocol": "shadowsocks",
             "tag": remark,
             "settings": {
-                "servers": [{
-                    "address": host,
-                    "port": port,
-                    "password": password,
-                    "method": method
-                }]
+                "address": host,
+                "port": port,
+                "password": password,
+                "method": method
             },
             "streamSettings": stream,
         }),
@@ -1150,7 +1149,7 @@ mod tests {
             "/ws"
         );
         assert_eq!(parsed[1].outbound["protocol"], "trojan");
-        assert_eq!(parsed[1].outbound["settings"]["servers"][0]["port"], 8443);
+        assert_eq!(parsed[1].outbound["settings"]["port"], 8443);
 
         let plain = format!("{vless}\n\n#{trojan}\n{trojan}");
         let parsed = parse_subscription_body(plain.as_bytes());
@@ -1171,10 +1170,7 @@ mod tests {
         );
         let parsed = parse_link(&link).expect("vmess parses");
         assert_eq!(parsed.outbound["tag"], "HK 01");
-        assert_eq!(
-            parsed.outbound["settings"]["vnext"][0]["address"],
-            "hk.example.com"
-        );
+        assert_eq!(parsed.outbound["settings"]["address"], "hk.example.com");
         assert_eq!(
             parsed.outbound["streamSettings"]["wsSettings"]["path"],
             "/ray"
@@ -1207,14 +1203,8 @@ mod tests {
         let a = parse_link(&modern).expect("modern");
         let b = parse_link(&legacy).expect("legacy");
         assert_eq!(a.outbound["settings"], b.outbound["settings"]);
-        assert_eq!(
-            a.outbound["settings"]["servers"][0]["method"],
-            "aes-256-gcm"
-        );
-        assert_eq!(
-            a.outbound["settings"]["servers"][0]["password"],
-            "pass word"
-        );
+        assert_eq!(a.outbound["settings"]["method"], "aes-256-gcm");
+        assert_eq!(a.outbound["settings"]["password"], "pass word");
         assert_eq!(a.identity, b.identity);
     }
 

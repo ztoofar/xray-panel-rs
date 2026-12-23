@@ -279,7 +279,8 @@ pub async fn xray_update(State(state): State<AppState>, req: Request) -> AppResu
     if !parsed.is_object() {
         return Ok(fail("xraySetting 必须为 JSON 对象"));
     }
-    let extra = editable_extra_from_setting(&parsed);
+    let mut extra = editable_extra_from_setting(&parsed);
+    crate::xray::config::normalize_extra_outbounds(&mut extra);
     if let Some(url) = params.get("outboundTestUrl") {
         let url = if url.trim().is_empty() {
             "https://www.google.com/generate_204"

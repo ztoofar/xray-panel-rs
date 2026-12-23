@@ -59,6 +59,179 @@ pub fn default_extra() -> Value {
     serde_json::from_str(DEFAULT_EXTRA_JSON).expect("default xray extra is valid JSON")
 }
 
+fn nested_server_key(protocol: &str) -> Option<&'static str> {
+    match protocol.to_ascii_lowercase().as_str() {
+        "vmess" | "vless" => Some("vnext"),
+        "trojan" | "shadowsocks" | "socks" | "http" => Some("servers"),
+        _ => None,
+    }
+}
+
+fn lift_first_server(settings: &mut Map<String, Value>, nested: &Value) {
+    let Some(server) = nested
+        .as_array()
+        .and_then(|items| items.first())
+        .and_then(Value::as_object)
+    else {
+        return;
+    };
+    for (key, value) in server {
+        if key.eq_ignore_ascii_case("users") {
+            if let Some(user) = value
+                .as_array()
+                .and_then(|items| items.first())
+                .and_then(Value::as_object)
+            {
+                for (user_key, user_value) in user {
+                    settings.insert(user_key.clone(), user_value.clone());
+                }
+            }
+        } else {
+            settings.insert(key.clone(), value.clone());
+        }
+    }
+}
+
+/// Lift settings.vnext[0]/servers[0] and its first user into flat settings:
+/// xray-core 26.12.22 (#7505) refuses the nested key, even null, and stops.
+pub fn flatten_outbound_server(outbound: &mut Value) -> bool {
+    let Some(object) = outbound.as_object_mut() else {
+        return false;
+    };
+    let protocol = object
+        .get("protocol")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let Some(nested_key) = nested_server_key(&protocol) else {
+        return false;
+    };
+    let Some(settings) = object.get_mut("settings").and_then(Value::as_object_mut) else {
+        return false;
+    };
+    let keys: Vec<String> = settings
+        .keys()
+        .filter(|key| key.eq_ignore_ascii_case(nested_key))
+        .cloned()
+        .collect();
+    if keys.is_empty() {
+        return false;
+    }
+    let flat_address = settings
+        .get("address")
+        .and_then(Value::as_str)
+        .is_some_and(|address| !address.is_empty());
+    for key in keys {
+        if let Some(nested) = settings.remove(&key) {
+            if !flat_address {
+                lift_first_server(settings, &nested);
+            }
+        }
+    }
+    true
+}
+
+fn whole_number(value: Option<&Value>) -> i64 {
+    match value {
+        Some(Value::Number(number)) => number
+            .as_i64()
+            .or_else(|| number.as_u64().map(|v| v as i64))
+            .or_else(|| number.as_f64().map(|v| v as i64))
+            .unwrap_or(0),
+        _ => 0,
+    }
+}
+
+fn has_multiplex(protocol: &str) -> bool {
+    protocol.eq_ignore_ascii_case("vless") || protocol.eq_ignore_ascii_case("vmess")
+}
+
+fn legacy_mux_to_multiplex(mux: &Map<String, Value>) -> Option<Value> {
+    if mux.get("enabled").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    let mut multiplex = Map::new();
+    let mut concurrency = whole_number(mux.get("concurrency"));
+    if concurrency == 0 {
+        concurrency = 8;
+    }
+    if concurrency > 0 {
+        multiplex.insert("maxInnerConns".into(), json!(concurrency));
+    }
+    let xudp = whole_number(mux.get("xudpConcurrency"));
+    if xudp > 0 {
+        multiplex.insert("xudpMaxInnerConns".into(), json!(xudp));
+    }
+    if multiplex.is_empty() {
+        return None;
+    }
+    if let Some(udp443) = mux.get("xudpProxyUDP443").and_then(Value::as_str) {
+        if !udp443.is_empty() {
+            multiplex.insert("xudpProxyUDP443".into(), json!(udp443));
+        }
+    }
+    Some(Value::Object(multiplex))
+}
+
+/// Move an outbound-level "mux", which xray-core 26.12.22 (#7364) ignores, into the
+/// settings.multiplex it reads. Only VLESS and VMess have one; elsewhere mux is dropped.
+pub fn lift_legacy_mux(outbound: &mut Value) -> bool {
+    let Some(object) = outbound.as_object_mut() else {
+        return false;
+    };
+    let mux_keys: Vec<String> = object
+        .keys()
+        .filter(|key| key.eq_ignore_ascii_case("mux"))
+        .cloned()
+        .collect();
+    if mux_keys.is_empty() {
+        return false;
+    }
+    let mut mux_value = None;
+    for key in &mux_keys {
+        let removed = object.remove(key);
+        if mux_value.is_none() {
+            mux_value = removed;
+        }
+    }
+    let protocol = object
+        .get("protocol")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    if let Some(settings) = object.get_mut("settings").and_then(Value::as_object_mut) {
+        let already = settings
+            .keys()
+            .any(|key| key.eq_ignore_ascii_case("multiplex"));
+        if !already && has_multiplex(&protocol) {
+            if let Some(mux) = mux_value.as_ref().and_then(Value::as_object) {
+                if let Some(multiplex) = legacy_mux_to_multiplex(mux) {
+                    settings.insert("multiplex".into(), multiplex);
+                }
+            }
+        }
+    }
+    true
+}
+
+pub fn normalize_outbound(outbound: &mut Value) -> bool {
+    let flattened = flatten_outbound_server(outbound);
+    let lifted = lift_legacy_mux(outbound);
+    flattened || lifted
+}
+
+/// Rewrite every outbound in an extra/template object into the shape the pinned core loads.
+pub fn normalize_extra_outbounds(extra: &mut Value) -> bool {
+    let Some(outbounds) = extra.get_mut("outbounds").and_then(Value::as_array_mut) else {
+        return false;
+    };
+    let mut changed = false;
+    for outbound in outbounds {
+        changed |= normalize_outbound(outbound);
+    }
+    changed
+}
+
 /// Remove disabled outbounds from a runtime Xray config view so Xray stops
 /// dialing them and balancers skip them. Keeps a fallback blackhole if every
 /// outbound was disabled, and drops direct routing rules / balancer fallbacks
@@ -195,6 +368,11 @@ pub fn build_config(
                 { "tag": "blocked", "protocol": "blackhole" }
             ]),
         );
+    }
+    if let Some(outbounds) = config.get_mut("outbounds").and_then(Value::as_array_mut) {
+        for outbound in outbounds {
+            normalize_outbound(outbound);
+        }
     }
     config.insert("inbounds".into(), Value::Array(built));
 
@@ -1093,5 +1271,87 @@ mod tests {
         let display_rules = display["routing"]["rules"].as_array().unwrap();
         assert_eq!(display_rules.len(), 3);
         assert_eq!(display_rules[1]["enabled"], false);
+    }
+
+    #[test]
+    fn normalize_outbounds_flattens_nested_servers_and_keeps_headers() {
+        let mut extra = json!({
+            "outbounds": [
+                {
+                    "protocol": "vmess",
+                    "tag": "vm",
+                    "settings": { "vnext": [{ "address": "a.example.com", "port": 443, "users": [{ "id": "u", "security": "auto" }] }] }
+                },
+                {
+                    "protocol": "http",
+                    "tag": "h",
+                    "settings": { "headers": { "X-A": "1" }, "servers": [{ "address": "127.0.0.1", "port": 8080, "users": [{ "user": "u", "pass": "p" }] }] }
+                },
+                {
+                    "protocol": "trojan",
+                    "tag": "t",
+                    "settings": { "address": "flat.example.com", "port": 443, "password": "flat", "servers": [{ "address": "nested.example.com", "port": 1, "password": "nested" }] }
+                },
+                {
+                    "protocol": "socks",
+                    "tag": "s",
+                    "settings": { "address": "127.0.0.1", "port": 1080, "servers": null }
+                }
+            ]
+        });
+        assert!(normalize_extra_outbounds(&mut extra));
+        let outbounds = extra["outbounds"].as_array().unwrap();
+        assert!(outbounds[0]["settings"].get("vnext").is_none());
+        assert_eq!(outbounds[0]["settings"]["address"], "a.example.com");
+        assert_eq!(outbounds[0]["settings"]["id"], "u");
+        assert!(outbounds[1]["settings"].get("servers").is_none());
+        assert_eq!(outbounds[1]["settings"]["user"], "u");
+        assert_eq!(outbounds[1]["settings"]["headers"]["X-A"], "1");
+        assert_eq!(outbounds[2]["settings"]["address"], "flat.example.com");
+        assert_eq!(outbounds[2]["settings"]["password"], "flat");
+        assert!(outbounds[3]["settings"].get("servers").is_none());
+        assert!(!normalize_extra_outbounds(&mut extra));
+    }
+
+    #[test]
+    fn normalize_outbounds_lifts_legacy_mux_for_vless_and_vmess_only() {
+        let mut extra = json!({
+            "outbounds": [
+                {
+                    "protocol": "vless",
+                    "tag": "v",
+                    "settings": { "address": "v.example", "port": 443 },
+                    "mux": { "enabled": true, "concurrency": 0, "xudpConcurrency": 4, "xudpProxyUDP443": "allow" }
+                },
+                {
+                    "protocol": "trojan",
+                    "tag": "t",
+                    "settings": { "address": "t.example", "port": 443 },
+                    "mux": { "enabled": true, "concurrency": 8 }
+                },
+                {
+                    "protocol": "vless",
+                    "tag": "keep",
+                    "settings": { "address": "k.example", "port": 443, "multiplex": { "maxInnerConns": 2 } },
+                    "mux": { "enabled": true, "concurrency": 8 }
+                }
+            ]
+        });
+        assert!(normalize_extra_outbounds(&mut extra));
+        let outbounds = extra["outbounds"].as_array().unwrap();
+        assert!(outbounds[0].get("mux").is_none());
+        assert_eq!(outbounds[0]["settings"]["multiplex"]["maxInnerConns"], 8);
+        assert_eq!(
+            outbounds[0]["settings"]["multiplex"]["xudpMaxInnerConns"],
+            4
+        );
+        assert_eq!(
+            outbounds[0]["settings"]["multiplex"]["xudpProxyUDP443"],
+            "allow"
+        );
+        assert!(outbounds[1].get("mux").is_none());
+        assert!(outbounds[1]["settings"].get("multiplex").is_none());
+        assert!(outbounds[2].get("mux").is_none());
+        assert_eq!(outbounds[2]["settings"]["multiplex"]["maxInnerConns"], 2);
     }
 }

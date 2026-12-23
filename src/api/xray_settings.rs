@@ -173,6 +173,9 @@ async fn load_extra(state: &AppState) -> AppResult<Value> {
 }
 
 async fn commit_extra(state: &AppState, extra: &Value) -> AppResult<()> {
+    let mut extra = extra.clone();
+    crate::xray::config::normalize_extra_outbounds(&mut extra);
+    let extra = &extra;
     service::test_extra(state, extra)
         .await
         .map_err(|err| AppError::BadRequest(format!("Xray 配置校验失败：{err}")))?;

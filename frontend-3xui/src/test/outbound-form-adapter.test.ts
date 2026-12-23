@@ -9,7 +9,7 @@ import { formValuesToWirePayload, rawOutboundToFormValues } from '@/lib/xray/out
 // emission, blackhole type wrap, dns rule normalization, mux gating.
 
 describe('outbound-form-adapter: round-trip', () => {
-  it('vmess flattens vnext to address/port/id/security and re-nests', () => {
+  it('vmess reads legacy vnext and writes flat settings', () => {
     const wire = {
       protocol: 'vmess',
       tag: 'outbound-vmess',
@@ -36,15 +36,13 @@ describe('outbound-form-adapter: round-trip', () => {
       protocol: 'vmess',
       tag: 'outbound-vmess',
       settings: {
-        vnext: [
-          {
-            address: '1.2.3.4',
-            port: 443,
-            users: [{ id: '11111111-2222-4333-8444-555555555555', security: 'auto' }],
-          },
-        ],
+        address: '1.2.3.4',
+        port: 443,
+        id: '11111111-2222-4333-8444-555555555555',
+        security: 'auto',
       },
     });
+    expect(back.settings).not.toHaveProperty('vnext');
   });
 
   it('vless preserves flat shape and emits reverse only when reverseTag is set', () => {
@@ -121,7 +119,7 @@ describe('outbound-form-adapter: round-trip', () => {
   });
 
   // The flow select hides off TCP+TLS/REALITY but keeps its value; xray then fails every dial.
-  it('vless drops a Vision flow its transport cannot carry, and lets mux back on', () => {
+  it('vless drops a Vision flow its transport cannot carry, and lets multiplex back on', () => {
     const outbound = (streamSettings: Record<string, unknown>) =>
       formValuesToWirePayload(
         rawOutboundToFormValues({
@@ -146,7 +144,8 @@ describe('outbound-form-adapter: round-trip', () => {
     });
     expect(xdrive.settings).toMatchObject({ flow: '' });
     expect(xdrive.settings).not.toHaveProperty('testpre');
-    expect(xdrive.mux).toMatchObject({ enabled: true });
+    expect(xdrive.settings).toMatchObject({ multiplex: { maxInnerConns: 8 } });
+    expect(xdrive).not.toHaveProperty('mux');
 
     const ws = outbound({ network: 'ws', security: 'tls', wsSettings: { path: '/' } });
     expect(ws.settings).toMatchObject({ flow: '' });
@@ -158,6 +157,7 @@ describe('outbound-form-adapter: round-trip', () => {
     });
     expect(reality.settings).toMatchObject({ flow: 'xtls-rprx-vision', testpre: 5 });
     expect(reality).not.toHaveProperty('mux');
+    expect(reality.settings).not.toHaveProperty('multiplex');
   });
 
   // VLESS encryption carries Vision on any transport; stripping it gets the server's "client flow is empty".
@@ -196,7 +196,7 @@ describe('outbound-form-adapter: round-trip', () => {
     expect(back.settings).not.toHaveProperty('testseed');
   });
 
-  it('trojan flattens servers[0] and re-nests', () => {
+  it('trojan reads legacy servers[0] and writes flat settings', () => {
     const wire = {
       protocol: 'trojan',
       settings: { servers: [{ address: 's', port: 443, password: 'pw' }] },
@@ -206,11 +206,13 @@ describe('outbound-form-adapter: round-trip', () => {
       expect(form.settings).toEqual({ address: 's', port: 443, password: 'pw' });
     }
     expect(formValuesToWirePayload(form).settings).toEqual({
-      servers: [{ address: 's', port: 443, password: 'pw' }],
+      address: 's',
+      port: 443,
+      password: 'pw',
     });
   });
 
-  it('shadowsocks preserves uot + UoTVersion', () => {
+  it('shadowsocks preserves uot + UoTVersion in flat settings', () => {
     const wire = {
       protocol: 'shadowsocks',
       settings: {
@@ -228,18 +230,23 @@ describe('outbound-form-adapter: round-trip', () => {
     };
     const back = formValuesToWirePayload(rawOutboundToFormValues(wire));
     expect(back.settings).toMatchObject({
-      servers: [{ uot: true, UoTVersion: 2 }],
+      address: 's',
+      port: 443,
+      password: 'pw',
+      uot: true,
+      UoTVersion: 2,
     });
+    expect(back.settings).not.toHaveProperty('servers');
   });
 
-  it('socks emits users:[] when user is empty, users:[{...}] when set', () => {
+  it('socks writes flat user/pass only when set', () => {
     const noUser = formValuesToWirePayload(
       rawOutboundToFormValues({
         protocol: 'socks',
         settings: { servers: [{ address: 's', port: 1080 }] },
       }),
     );
-    expect(noUser.settings).toMatchObject({ servers: [{ users: [] }] });
+    expect(noUser.settings).toEqual({ address: 's', port: 1080 });
 
     const withUser = formValuesToWirePayload(
       rawOutboundToFormValues({
@@ -247,9 +254,7 @@ describe('outbound-form-adapter: round-trip', () => {
         settings: { servers: [{ address: 's', port: 1080, users: [{ user: 'u', pass: 'p' }] }] },
       }),
     );
-    expect(withUser.settings).toMatchObject({
-      servers: [{ users: [{ user: 'u', pass: 'p' }] }],
-    });
+    expect(withUser.settings).toEqual({ address: 's', port: 1080, user: 'u', pass: 'p' });
   });
 
   it('http preserves top-level settings.headers across wire → form → wire (#5519)', () => {
@@ -264,7 +269,7 @@ describe('outbound-form-adapter: round-trip', () => {
       expect(form.settings.headers).toEqual(headers);
     }
     const back = formValuesToWirePayload(form);
-    expect(back.settings).toMatchObject({ headers });
+    expect(back.settings).toMatchObject({ address: 'a', port: 443, headers });
   });
 
   it('http omits headers when empty', () => {
@@ -275,6 +280,7 @@ describe('outbound-form-adapter: round-trip', () => {
       }),
     );
     expect(back.settings).not.toHaveProperty('headers');
+    expect(back.settings).toEqual({ address: 'a', port: 8080 });
   });
 
   it('wireguard csv-joins address and reserved on read, splits on write', () => {
@@ -558,7 +564,7 @@ describe('outbound-form-adapter: round-trip', () => {
     expect((round.settings as { proxyProtocol?: number }).proxyProtocol).toBeUndefined();
   });
 
-  it('mux is only emitted when enabled AND protocol/network/flow allow it', () => {
+  it('multiplex is only emitted under settings when enabled AND protocol/network/flow allow it', () => {
     // Disabled mux: omitted
     const disabled = formValuesToWirePayload(
       rawOutboundToFormValues({
@@ -574,8 +580,9 @@ describe('outbound-form-adapter: round-trip', () => {
       }),
     );
     expect(disabled).not.toHaveProperty('mux');
+    expect(disabled.settings).not.toHaveProperty('multiplex');
 
-    // Enabled mux on vless without flow: emitted
+    // Enabled legacy mux on vless without flow: lifted into settings.multiplex
     const enabled = formValuesToWirePayload(
       rawOutboundToFormValues({
         protocol: 'vless',
@@ -589,7 +596,40 @@ describe('outbound-form-adapter: round-trip', () => {
         mux: { enabled: true, concurrency: 8, xudpConcurrency: 16, xudpProxyUDP443: 'reject' },
       }),
     );
-    expect(enabled.mux).toMatchObject({ enabled: true });
+    expect(enabled).not.toHaveProperty('mux');
+    expect(enabled.settings).toMatchObject({
+      multiplex: { maxInnerConns: 8, xudpMaxInnerConns: 16, xudpProxyUDP443: 'reject' },
+    });
+
+    // New settings.multiplex form round-trips unchanged
+    const modern = formValuesToWirePayload(
+      rawOutboundToFormValues({
+        protocol: 'vless',
+        settings: {
+          address: 's',
+          port: 443,
+          id: '11111111-2222-4333-8444-555555555555',
+          flow: '',
+          encryption: 'none',
+          multiplex: {
+            maxInnerConns: 4,
+            maxReuseTimes: 512,
+            xudpMaxInnerConns: 8,
+            xudpMaxReuseTimes: 256,
+            xudpProxyUDP443: 'allow',
+          },
+        },
+      }),
+    );
+    expect(modern.settings).toMatchObject({
+      multiplex: {
+        maxInnerConns: 4,
+        maxReuseTimes: 512,
+        xudpMaxInnerConns: 8,
+        xudpMaxReuseTimes: 256,
+        xudpProxyUDP443: 'allow',
+      },
+    });
 
     // Enabled mux on vless with vision flow: gated out
     const withFlow = formValuesToWirePayload(
@@ -607,8 +647,9 @@ describe('outbound-form-adapter: round-trip', () => {
       }),
     );
     expect(withFlow).not.toHaveProperty('mux');
+    expect(withFlow.settings).not.toHaveProperty('multiplex');
 
-    // Freedom (non-mux protocol): gated out even if enabled
+    // Freedom (non-multiplex protocol): gated out even if enabled
     const freedom = formValuesToWirePayload(
       rawOutboundToFormValues({
         protocol: 'freedom',
@@ -617,6 +658,17 @@ describe('outbound-form-adapter: round-trip', () => {
       }),
     );
     expect(freedom).not.toHaveProperty('mux');
+    expect(freedom.settings).not.toHaveProperty('multiplex');
+
+    // Trojan no longer carries multiplex even with legacy mux present
+    const trojan = formValuesToWirePayload(
+      rawOutboundToFormValues({
+        protocol: 'trojan',
+        settings: { address: 's', port: 443, password: 'pw' },
+        mux: { enabled: true, concurrency: 8 },
+      }),
+    );
+    expect(trojan.settings).not.toHaveProperty('multiplex');
   });
 
   it('hysteria preserves address/port/version literal 2', () => {
@@ -924,7 +976,7 @@ describe('outbound-form-adapter: full optional-block round-trip', () => {
     mux: { enabled: true, concurrency: 8, xudpConcurrency: 16, xudpProxyUDP443: 'reject' },
   };
 
-  it('preserves sockopt, finalmask, mux, and reverse excludes', () => {
+  it('preserves sockopt, finalmask, multiplex, and reverse excludes', () => {
     const back = formValuesToWirePayload(rawOutboundToFormValues(wire));
     const settings = back.settings as Record<string, unknown>;
     const sniffing = (settings.reverse as Record<string, unknown>).sniffing as Record<
@@ -939,6 +991,11 @@ describe('outbound-form-adapter: full optional-block round-trip', () => {
     expect((stream.sockopt as Record<string, unknown>).customSockopt).toHaveLength(1);
     expect(stream.finalmask).toMatchObject({ tcp: [{ type: 'fragment' }] });
 
-    expect(back.mux).toMatchObject({ enabled: true });
+    expect(back).not.toHaveProperty('mux');
+    expect(settings.multiplex).toMatchObject({
+      maxInnerConns: 8,
+      xudpMaxInnerConns: 16,
+      xudpProxyUDP443: 'reject',
+    });
   });
 });

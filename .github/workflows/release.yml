@@ -69,5 +69,7 @@ jobs:
           body: |
             ## 更新内容
 
-            - 访问审计 CSV 导出新增展示访问该网站的所有客户端列表（`clients` 列，以 `; ` 分隔），方便按站点完整核查所有访问用户
+            - 出站节点配置升级为 xray-core 新扁平结构：统一输出扁平 `settings`，并将多路复用迁移至 `settings.multiplex`（仅 vless/vmess）
+            - 自动兼容并迁移旧版嵌套 `vnext/servers` 与顶层 `mux` 配置，兼容 xray-core 26.12.22+
+            - 同步更新链接导入解析、订阅出站解析、出站测速地址识别与出站表单 UI
 

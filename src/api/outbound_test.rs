@@ -314,7 +314,11 @@ fn build_config(outbounds: &[Value], all_outbounds: &[Value], ports: &[u16]) -> 
     for outbound in all_outbounds {
         match outbound.get("tag").and_then(Value::as_str) {
             Some(tag) if !seen_tags.insert(tag.to_string()) => {}
-            _ => config_outbounds.push(outbound.clone()),
+            _ => {
+                let mut normalized = outbound.clone();
+                crate::xray::config::normalize_outbound(&mut normalized);
+                config_outbounds.push(normalized);
+            }
         }
     }
     for (index, (outbound, port)) in outbounds.iter().zip(ports).enumerate() {
@@ -330,7 +334,9 @@ fn build_config(outbounds: &[Value], all_outbounds: &[Value], ports: &[u16]) -> 
         }));
         let mut object = outbound.as_object().cloned().unwrap_or_default();
         object.insert("tag".into(), json!(outbound_tag));
-        config_outbounds.push(Value::Object(object));
+        let mut normalized = Value::Object(object);
+        crate::xray::config::normalize_outbound(&mut normalized);
+        config_outbounds.push(normalized);
         rules.push(json!({
             "type": "field",
             "inboundTag": [inbound_tag],
@@ -518,21 +524,30 @@ fn outbound_addresses(outbound: &Value) -> Vec<String> {
     let protocol = outbound
         .get("protocol")
         .and_then(Value::as_str)
-        .unwrap_or_default();
-    match protocol {
-        "vmess" => array_addresses(settings.get("vnext")),
-        "vless" | "hysteria" | "masque" => {
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    match protocol.as_str() {
+        "vmess" | "vless" => {
             let mut addresses = array_addresses(settings.get("vnext"));
             if addresses.is_empty() {
-                let address = settings.get("address").and_then(Value::as_str);
-                let port = port_value(settings.get("port"));
-                if let (Some(address), Some(port)) = (address, port) {
-                    addresses.push(format_endpoint(address, port));
-                }
+                addresses.extend(flat_addresses(settings));
             }
             addresses
         }
-        "http" | "socks" | "shadowsocks" | "trojan" => array_addresses(settings.get("servers")),
+        "http" | "socks" | "shadowsocks" | "trojan" => {
+            let mut addresses = array_addresses(settings.get("servers"));
+            if addresses.is_empty() {
+                addresses.extend(flat_addresses(settings));
+            }
+            addresses
+        }
+        "hysteria" | "masque" => {
+            let mut addresses = array_addresses(settings.get("vnext"));
+            if addresses.is_empty() {
+                addresses.extend(flat_addresses(settings));
+            }
+            addresses
+        }
         "dns" => {
             let address = settings
                 .get("rewriteAddress")
@@ -560,6 +575,15 @@ fn outbound_addresses(outbound: &Value) -> Vec<String> {
                     .collect()
             })
             .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
+fn flat_addresses(settings: &Value) -> Vec<String> {
+    let address = settings.get("address").and_then(Value::as_str);
+    let port = port_value(settings.get("port"));
+    match (address, port) {
+        (Some(address), Some(port)) => vec![format_endpoint(address, port)],
         _ => Vec::new(),
     }
 }
@@ -614,6 +638,18 @@ mod tests {
             "settings": { "servers": [{ "address": "1.2.3.4", "port": "8443" }] }
         });
         assert_eq!(outbound_addresses(&trojan), ["1.2.3.4:8443"]);
+
+        let flat_trojan = json!({
+            "protocol": "TROJAN",
+            "settings": { "address": "1.2.3.4", "port": 8443 }
+        });
+        assert_eq!(outbound_addresses(&flat_trojan), ["1.2.3.4:8443"]);
+
+        let flat_vmess = json!({
+            "protocol": "vmess",
+            "settings": { "address": "v.example.com", "port": 443 }
+        });
+        assert_eq!(outbound_addresses(&flat_vmess), ["v.example.com:443"]);
 
         let wg = json!({
             "protocol": "wireguard",

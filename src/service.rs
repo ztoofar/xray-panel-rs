@@ -42,10 +42,11 @@ pub async fn load_extra(state: &AppState) -> anyhow::Result<Value> {
     let raw = db::settings::get(&state.db, "xray_extra")
         .await?
         .unwrap_or_else(|| "{}".into());
-    let extra: Value = serde_json::from_str(&raw).context("xray_extra 不是有效的 JSON")?;
+    let mut extra: Value = serde_json::from_str(&raw).context("xray_extra 不是有效的 JSON")?;
     if !extra.is_object() {
         bail!("xray_extra 必须为 JSON 对象");
     }
+    crate::xray::config::normalize_extra_outbounds(&mut extra);
     Ok(extra)
 }
 

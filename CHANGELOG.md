@@ -2,6 +2,13 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.66] - 2026-12-23
+
+### Changed
+- 出站配置改用新版扁平结构：`vmess / vless / trojan / shadowsocks / socks / http / hysteria / masque` 统一输出扁平 `settings`（不再写入 `vnext/servers` 嵌套），多路复用迁移至 `settings.multiplex`（仅 vless / vmess，字段为 `maxInnerConns / xudpMaxInnerConns / maxReuseTimes / xudpMaxReuseTimes / xudpProxyUDP443`），兼容 xray-core 26.12.22+。
+- 兼容读取旧嵌套出站配置；读取模板、保存模板及生成运行配置时自动将旧嵌套 `vnext/servers` 与顶层 `mux` 迁移为扁平结构 / `settings.multiplex`。
+- 同步更新链接导入解析、订阅出站解析、出站测速地址解析、出站地址展示与出站表单 UI（Multiplex 开关及参数）。
+
 ## [0.2.65] - 2026-12-20
 
 ### Changed

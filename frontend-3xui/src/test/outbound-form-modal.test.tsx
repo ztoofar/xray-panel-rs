@@ -351,7 +351,7 @@ describe('OutboundFormModal', () => {
     );
     expect(formItemByLabel('Transmission')?.textContent).toContain('WebSocket');
     expect(formItemByLabel('Flow')).toBeUndefined();
-    expect(formItemByLabel('Mux')).toBeDefined();
+    expect(formItemByLabel('Multiplex')).toBeDefined();
     ws.unmount();
 
     const xhttp = await openModal(
@@ -486,6 +486,7 @@ describe('OutboundFormModal', () => {
     const payload = onConfirm.mock.calls[0][0] as {
       streamSettings: Record<string, unknown>;
       mux?: Record<string, unknown>;
+      settings: Record<string, unknown>;
     };
     expect(payload.streamSettings).toMatchObject({
       network: 'xdrive',
@@ -495,8 +496,13 @@ describe('OutboundFormModal', () => {
         secrets: ['id.apps.googleusercontent.com', 'client-secret', 'refresh-token'],
       },
     });
-    // xray-core 26.10.17 (#7182) refuses an XDRIVE client without Mux.
-    expect(payload.mux).toMatchObject({ enabled: true });
+    // XDRIVE multiplexes on its own; the legacy top-level mux key is gone.
+    expect(payload).not.toHaveProperty('mux');
+    expect(payload.settings).toMatchObject({
+      address: 'example.com',
+      port: 443,
+      id: 'c9f0c2d0-0000-4000-8000-000000000000',
+    });
   });
 });
 

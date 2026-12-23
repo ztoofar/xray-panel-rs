@@ -215,15 +215,16 @@ export const OutboundFormSettingsSchema = z.discriminatedUnion('protocol', [
 ]);
 export type OutboundFormSettings = z.infer<typeof OutboundFormSettingsSchema>;
 
-// Mux ride: only emitted when enabled. The adapter respects canEnableMux
-// (gated by protocol + flow + network).
-export const MuxFormSchema = z.object({
+// settings.multiplex of a VLESS or VMess outbound; `enabled` is form-only.
+export const MultiplexFormSchema = z.object({
   enabled: z.boolean().default(false),
-  concurrency: z.number().int().default(8),
-  xudpConcurrency: z.number().int().default(16),
+  maxInnerConns: z.number().int().min(0).default(8),
+  xudpMaxInnerConns: z.number().int().min(0).default(16),
   xudpProxyUDP443: z.enum(['reject', 'allow', 'skip']).default('reject'),
+  maxReuseTimes: z.number().int().min(0).nullish(),
+  xudpMaxReuseTimes: z.number().int().min(0).nullish(),
 });
-export type MuxForm = z.infer<typeof MuxFormSchema>;
+export type MultiplexForm = z.infer<typeof MultiplexFormSchema>;
 
 // Stream form mirrors the inbound side: NetworkSettings DU + SecuritySettings
 // DU + extras (sockopt). Hysteria gets a side-channel branch in the modal
@@ -234,17 +235,17 @@ export const OutboundStreamFormSchema =
 export type OutboundStreamFormValues = z.infer<typeof OutboundStreamFormSchema>;
 
 // Top-level form base: identity (tag, sendThrough, targetStrategy), then
-// the per-protocol settings DU, then the stream sub-form, then mux.
+// the per-protocol settings DU, then the stream sub-form, then multiplex.
 // targetStrategy '' means AsIs (omitted from wire).
 export const OutboundFormBaseSchema = z.object({
   tag: z.string().default(''),
   sendThrough: z.string().default(''),
   targetStrategy: z.union([OutboundDomainStrategySchema, z.literal('')]).default(''),
   streamSettings: OutboundStreamFormSchema.optional(),
-  mux: MuxFormSchema.default({
+  multiplex: MultiplexFormSchema.default({
     enabled: false,
-    concurrency: 8,
-    xudpConcurrency: 16,
+    maxInnerConns: 8,
+    xudpMaxInnerConns: 16,
     xudpProxyUDP443: 'reject',
   }),
 });
