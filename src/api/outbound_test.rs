@@ -28,6 +28,8 @@ const TEST_PORT: u16 = 80;
 const DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(8);
+const PROBE_MAX_ATTEMPTS: usize = 3;
+const PROBE_RETRY_DELAY: Duration = Duration::from_millis(300);
 const MAX_OUTBOUNDS: usize = 50;
 
 pub async fn test_outbounds(State(state): State<AppState>, req: Request) -> Json<Value> {
@@ -199,8 +201,7 @@ async fn tunnel_probe(
     all_outbounds: &[Value],
     mode: &str,
 ) -> Vec<Value> {
-    let ports: Vec<u16> = (0..outbounds.len()).map(|_| unused_local_port()).collect();
-    if ports.contains(&0) {
+    let Some(ports) = unused_local_ports(outbounds.len()) else {
         return outbounds
             .iter()
             .map(|outbound| {
@@ -214,7 +215,7 @@ async fn tunnel_probe(
                 )
             })
             .collect();
-    }
+    };
     let config = build_config(outbounds, all_outbounds, &ports);
     let path = std::env::temp_dir().join(format!("xray-panel-test-{}.json", uuid::Uuid::new_v4()));
     if let Err(err) = write_config(&path, &config) {
@@ -247,38 +248,29 @@ async fn tunnel_probe(
             let tag = outbound_tag(&outbounds[index]);
             let mode = mode.to_string();
             jobs.spawn(async move {
-                let started = Instant::now();
-                let outcome = timeout(PROBE_TIMEOUT, async {
-                    let mut stream = socks_connect(port).await?;
-                    let connect_ms = started.elapsed().as_millis() as u64;
-                    let request_started = Instant::now();
-                    let status = http_probe(&mut stream).await?;
-                    let ttfb_ms = request_started.elapsed().as_millis() as u64;
-                    Ok::<_, String>((status, connect_ms, ttfb_ms))
+                let outcome = retry_probe(PROBE_MAX_ATTEMPTS, PROBE_RETRY_DELAY, || {
+                    probe_tunnel_once(port)
                 })
                 .await;
                 let value = match outcome {
-                    Ok(Ok((status, connect_ms, ttfb_ms))) => {
+                    Ok(probe) => {
                         // "real" includes tunnel setup; "http" is the warm
                         // request round trip after the tunnel is up.
                         let delay = if mode == "real" {
-                            started.elapsed().as_millis() as u64
+                            probe.total_ms
                         } else {
-                            ttfb_ms
+                            probe.ttfb_ms
                         };
                         let mut value =
                             result_object(&tag, &mode, true, Some(delay), None, Vec::new());
                         if let Some(object) = value.as_object_mut() {
-                            object.insert("httpStatus".into(), json!(status));
-                            object.insert("connectMs".into(), json!(connect_ms));
-                            object.insert("ttfbMs".into(), json!(ttfb_ms));
+                            object.insert("httpStatus".into(), json!(probe.status));
+                            object.insert("connectMs".into(), json!(probe.connect_ms));
+                            object.insert("ttfbMs".into(), json!(probe.ttfb_ms));
                         }
                         value
                     }
-                    Ok(Err(err)) => result_object(&tag, &mode, false, None, Some(err), Vec::new()),
-                    Err(_) => {
-                        result_object(&tag, &mode, false, None, Some("超时".into()), Vec::new())
-                    }
+                    Err(err) => result_object(&tag, &mode, false, None, Some(err), Vec::new()),
                 };
                 (index, value)
             });
@@ -288,6 +280,65 @@ async fn tunnel_probe(
     let _ = child.kill().await;
     let _ = tokio::fs::remove_file(&path).await;
     results
+}
+
+struct TunnelProbeSuccess {
+    status: u16,
+    connect_ms: u64,
+    ttfb_ms: u64,
+    total_ms: u64,
+}
+
+async fn probe_tunnel_once(port: u16) -> Result<TunnelProbeSuccess, String> {
+    let started = Instant::now();
+    let outcome = timeout(PROBE_TIMEOUT, async {
+        let mut stream = socks_connect(port).await?;
+        let connect_ms = started.elapsed().as_millis() as u64;
+        let request_started = Instant::now();
+        let status = http_probe(&mut stream).await?;
+        let ttfb_ms = request_started.elapsed().as_millis() as u64;
+        let total_ms = started.elapsed().as_millis() as u64;
+        Ok::<_, String>(TunnelProbeSuccess {
+            status,
+            connect_ms,
+            ttfb_ms,
+            total_ms,
+        })
+    })
+    .await;
+    match outcome {
+        Ok(result) => result,
+        Err(_) => Err("超时".into()),
+    }
+}
+
+// Xray's SOCKS inbound replies with success before the upstream tunnel
+// finishes dialing, so transient handshake resets or cold-start EOFs surface as
+// an empty HTTP response. Retry up to `max_attempts` times before declaring an
+// outbound unreachable.
+async fn retry_probe<F, Fut, T>(
+    max_attempts: usize,
+    retry_delay: Duration,
+    mut attempt_fn: F,
+) -> Result<T, String>
+where
+    F: FnMut() -> Fut,
+    Fut: std::future::Future<Output = Result<T, String>>,
+{
+    let attempts = max_attempts.max(1);
+    let mut last_error = String::from("检测失败");
+    for attempt in 0..attempts {
+        match attempt_fn().await {
+            Ok(value) => return Ok(value),
+            Err(err) => {
+                last_error = err;
+                if attempt + 1 < attempts && !retry_delay.is_zero() {
+                    tokio::time::sleep(retry_delay).await;
+                }
+            }
+        }
+    }
+    Err(last_error)
 }
 
 fn failure_all(outbounds: &[Value], mode: &str, reason: String) -> Vec<Value> {
@@ -354,15 +405,25 @@ fn build_config(outbounds: &[Value], all_outbounds: &[Value], ports: &[u16]) -> 
     })
 }
 
-fn unused_local_port() -> u16 {
-    for _ in 0..5 {
-        if let Ok(listener) = TcpListener::bind(("127.0.0.1", 0)) {
-            if let Ok(address) = listener.local_addr() {
-                return address.port();
+fn unused_local_ports(count: usize) -> Option<Vec<u16>> {
+    let mut listeners = Vec::with_capacity(count);
+    let mut ports = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut bound = None;
+        for _ in 0..5 {
+            if let Ok(listener) = TcpListener::bind(("127.0.0.1", 0)) {
+                if let Ok(address) = listener.local_addr() {
+                    bound = Some((listener, address.port()));
+                    break;
+                }
             }
         }
+        let (listener, port) = bound?;
+        listeners.push(listener);
+        ports.push(port);
     }
-    0
+    drop(listeners);
+    Some(ports)
 }
 
 fn write_config(path: &Path, config: &Value) -> std::io::Result<()> {
@@ -474,6 +535,7 @@ async fn http_probe(stream: &mut TcpStream) -> Result<u16, String> {
         .write_all(request.as_bytes())
         .await
         .map_err(|err| err.to_string())?;
+    stream.flush().await.map_err(|err| err.to_string())?;
     let mut response = Vec::new();
     loop {
         let mut chunk = [0u8; 512];
@@ -485,7 +547,7 @@ async fn http_probe(stream: &mut TcpStream) -> Result<u16, String> {
             break;
         }
         response.extend_from_slice(&chunk[..read]);
-        if response.windows(2).any(|window| window == b"\r\n") {
+        if response.contains(&b'\n') {
             break;
         }
         if response.len() > 8192 {
@@ -735,5 +797,90 @@ mod tests {
         let value = result_object("p", "tcp", false, None, Some("boom".into()), Vec::new());
         assert!(value.get("delay").is_none());
         assert_eq!(value["error"], json!("boom"));
+    }
+
+    #[tokio::test]
+    async fn retry_probe_succeeds_after_transient_empty_responses() {
+        let mut attempts = 0usize;
+        let outcome = retry_probe(PROBE_MAX_ATTEMPTS, Duration::ZERO, || {
+            attempts += 1;
+            let current = attempts;
+            async move {
+                if current < 3 {
+                    Err("HTTP 响应为空".to_string())
+                } else {
+                    Ok(204u16)
+                }
+            }
+        })
+        .await;
+        assert_eq!(outcome, Ok(204));
+        assert_eq!(attempts, 3);
+    }
+
+    #[tokio::test]
+    async fn retry_probe_fails_after_three_consecutive_failures() {
+        let mut attempts = 0usize;
+        let outcome: Result<u16, String> = retry_probe(PROBE_MAX_ATTEMPTS, Duration::ZERO, || {
+            attempts += 1;
+            let current = attempts;
+            async move { Err(format!("失败 #{current}")) }
+        })
+        .await;
+        assert_eq!(outcome, Err("失败 #3".to_string()));
+        assert_eq!(attempts, 3);
+    }
+
+    #[tokio::test]
+    async fn retry_probe_stops_immediately_on_first_success() {
+        let mut attempts = 0usize;
+        let outcome = retry_probe(PROBE_MAX_ATTEMPTS, Duration::ZERO, || {
+            attempts += 1;
+            async { Ok(204u16) }
+        })
+        .await;
+        assert_eq!(outcome, Ok(204));
+        assert_eq!(attempts, 1);
+    }
+
+    #[tokio::test]
+    async fn tunnel_probe_retries_when_socks_proxy_closes_with_empty_http_response() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            for attempt in 0..3 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut greeting = [0u8; 3];
+                socket.read_exact(&mut greeting).await.unwrap();
+                socket.write_all(&[0x05, 0x00]).await.unwrap();
+                let mut head = [0u8; 5];
+                socket.read_exact(&mut head).await.unwrap();
+                let mut host = vec![0u8; head[4] as usize];
+                socket.read_exact(&mut host).await.unwrap();
+                let mut target_port = [0u8; 2];
+                socket.read_exact(&mut target_port).await.unwrap();
+                socket
+                    .write_all(&[0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 80])
+                    .await
+                    .unwrap();
+                let mut req = [0u8; 512];
+                let _ = socket.read(&mut req).await;
+                if attempt == 2 {
+                    socket
+                        .write_all(b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\n\r\n")
+                        .await
+                        .unwrap();
+                }
+            }
+        });
+
+        let probe = retry_probe(PROBE_MAX_ATTEMPTS, Duration::ZERO, || {
+            probe_tunnel_once(port)
+        })
+        .await
+        .unwrap();
+        assert_eq!(probe.status, 204);
     }
 }
