@@ -45,6 +45,7 @@ export const AllSettingSchema = z
     outboundCheckEnabled: z.boolean().optional(),
     outboundCheckTags: z.string().optional(),
     outboundCheckIntervalMinutes: z.number().int().min(1).max(1440).optional(),
+    outboundTestUrl: z.string().optional(),
     ipLimitAllowlist: z.string().optional(),
     panelOutbound: z.string().optional(),
     pageSize: z.number().int().min(0).max(1000).optional(),

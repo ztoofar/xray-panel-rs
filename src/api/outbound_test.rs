@@ -1,6 +1,6 @@
 use std::{
     collections::HashSet,
-    net::TcpListener,
+    net::{IpAddr, TcpListener},
     path::Path,
     process::Stdio,
     time::{Duration, Instant},
@@ -19,18 +19,89 @@ use tokio::{
     time::timeout,
 };
 
-use crate::{api::compat, state::AppState};
+use crate::{api::compat, db, state::AppState};
 
-// Plain HTTP 204 endpoint, so the probe measures a real round trip through the
-// tunnel without needing a TLS client.
-const TEST_HOST: &str = "www.gstatic.com";
-const TEST_PORT: u16 = 80;
+pub const TEST_URL_KEY: &str = "outbound_test_url";
+// Plain HTTP 204 endpoint by default, so the probe measures a real round trip
+// through the tunnel without TLS overhead; users can override it with any
+// http:// or https:// URL.
+pub const DEFAULT_TEST_URL: &str = "http://www.gstatic.com/generate_204";
 const DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(8);
 const PROBE_MAX_ATTEMPTS: usize = 3;
 const PROBE_RETRY_DELAY: Duration = Duration::from_millis(300);
 const MAX_OUTBOUNDS: usize = 50;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum ProbeTarget {
+    Http {
+        host: String,
+        port: u16,
+        host_header: String,
+        path_and_query: String,
+    },
+    Https {
+        url: String,
+    },
+}
+
+pub(crate) fn normalize_test_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(DEFAULT_TEST_URL.to_string());
+    }
+    parse_probe_target(trimmed)?;
+    Ok(trimmed.to_string())
+}
+
+pub(crate) async fn configured_test_url(state: &AppState) -> String {
+    db::settings::get(&state.db, TEST_URL_KEY)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|raw| normalize_test_url(&raw).ok())
+        .unwrap_or_else(|| DEFAULT_TEST_URL.to_string())
+}
+
+fn parse_probe_target(raw: &str) -> Result<ProbeTarget, String> {
+    let parsed = url::Url::parse(raw.trim())
+        .map_err(|_| "出站检测地址格式无效，必须为 http:// 或 https:// URL".to_string())?;
+    let scheme = parsed.scheme();
+    if scheme != "http" && scheme != "https" {
+        return Err("出站检测地址必须以 http:// 或 https:// 开头".into());
+    }
+    let host = parsed
+        .host_str()
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| "出站检测地址缺少主机名".to_string())?;
+    let socks_host = host.trim_start_matches('[').trim_end_matches(']');
+    if socks_host.len() > u8::MAX as usize {
+        return Err("出站检测地址主机名过长".into());
+    }
+    let port = parsed
+        .port_or_known_default()
+        .ok_or_else(|| "出站检测地址端口无效".to_string())?;
+    if scheme == "https" {
+        return Ok(ProbeTarget::Https {
+            url: parsed.to_string(),
+        });
+    }
+    let host_header = match parsed.port() {
+        Some(custom_port) if custom_port != 80 => format!("{host}:{custom_port}"),
+        _ => host.to_string(),
+    };
+    let path_and_query = match parsed.query() {
+        Some(query) => format!("{}?{query}", parsed.path()),
+        None => parsed.path().to_string(),
+    };
+    Ok(ProbeTarget::Http {
+        host: socks_host.to_string(),
+        port,
+        host_header,
+        path_and_query,
+    })
+}
 
 pub async fn test_outbounds(State(state): State<AppState>, req: Request) -> Json<Value> {
     let params = match compat::read_params(req).await {
@@ -54,10 +125,21 @@ pub async fn test_outbounds(State(state): State<AppState>, req: Request) -> Json
         Some("real") => "real",
         _ => "http",
     };
+    let test_url = match params.get("testUrl").map(|value| value.trim()) {
+        Some(raw) if !raw.is_empty() => match normalize_test_url(raw) {
+            Ok(url) => Some(url),
+            Err(err) => return compat::fail(err),
+        },
+        _ => None,
+    };
     let results = if mode == "tcp" {
         tcp_probe(outbounds).await
     } else {
-        tunnel_probe(&state, outbounds, &all_outbounds, mode).await
+        let target_url = match test_url {
+            Some(url) => url,
+            None => configured_test_url(&state).await,
+        };
+        tunnel_probe(&state, outbounds, &all_outbounds, mode, &target_url).await
     };
     compat::ok(Value::Array(results))
 }
@@ -69,7 +151,8 @@ pub(crate) async fn probe_real(
     outbounds: &[Value],
     all_outbounds: &[Value],
 ) -> Vec<Value> {
-    tunnel_probe(state, outbounds, all_outbounds, "real").await
+    let target_url = configured_test_url(state).await;
+    tunnel_probe(state, outbounds, all_outbounds, "real", &target_url).await
 }
 
 fn result_object(
@@ -200,7 +283,12 @@ async fn tunnel_probe(
     outbounds: &[Value],
     all_outbounds: &[Value],
     mode: &str,
+    target_url: &str,
 ) -> Vec<Value> {
+    let target = match parse_probe_target(target_url) {
+        Ok(target) => target,
+        Err(err) => return failure_all(outbounds, mode, err),
+    };
     let Some(ports) = unused_local_ports(outbounds.len()) else {
         return outbounds
             .iter()
@@ -247,9 +335,10 @@ async fn tunnel_probe(
         for (index, port) in ports.iter().copied().enumerate() {
             let tag = outbound_tag(&outbounds[index]);
             let mode = mode.to_string();
+            let target = target.clone();
             jobs.spawn(async move {
                 let outcome = retry_probe(PROBE_MAX_ATTEMPTS, PROBE_RETRY_DELAY, || {
-                    probe_tunnel_once(port)
+                    probe_tunnel_once(port, &target)
                 })
                 .await;
                 let value = match outcome {
@@ -289,26 +378,80 @@ struct TunnelProbeSuccess {
     total_ms: u64,
 }
 
-async fn probe_tunnel_once(port: u16) -> Result<TunnelProbeSuccess, String> {
+async fn probe_tunnel_once(port: u16, target: &ProbeTarget) -> Result<TunnelProbeSuccess, String> {
+    match target {
+        ProbeTarget::Http {
+            host,
+            port: target_port,
+            host_header,
+            path_and_query,
+        } => {
+            let started = Instant::now();
+            let outcome = timeout(PROBE_TIMEOUT, async {
+                let mut stream = socks_connect(port, host, *target_port).await?;
+                let connect_ms = started.elapsed().as_millis() as u64;
+                let request_started = Instant::now();
+                let status = http_probe(&mut stream, host_header, path_and_query).await?;
+                let ttfb_ms = request_started.elapsed().as_millis() as u64;
+                let total_ms = started.elapsed().as_millis() as u64;
+                Ok::<_, String>(TunnelProbeSuccess {
+                    status,
+                    connect_ms,
+                    ttfb_ms,
+                    total_ms,
+                })
+            })
+            .await;
+            match outcome {
+                Ok(result) => result,
+                Err(_) => Err("超时".into()),
+            }
+        }
+        ProbeTarget::Https { url } => probe_https_once(port, url).await,
+    }
+}
+
+async fn probe_https_once(port: u16, url: &str) -> Result<TunnelProbeSuccess, String> {
+    let url = url.to_string();
     let started = Instant::now();
-    let outcome = timeout(PROBE_TIMEOUT, async {
-        let mut stream = socks_connect(port).await?;
-        let connect_ms = started.elapsed().as_millis() as u64;
-        let request_started = Instant::now();
-        let status = http_probe(&mut stream).await?;
-        let ttfb_ms = request_started.elapsed().as_millis() as u64;
-        let total_ms = started.elapsed().as_millis() as u64;
-        Ok::<_, String>(TunnelProbeSuccess {
-            status,
-            connect_ms,
-            ttfb_ms,
-            total_ms,
+    let outcome = timeout(PROBE_TIMEOUT, async move {
+        tokio::task::spawn_blocking(move || -> Result<u16, String> {
+            let proxy = ureq::Proxy::new(&format!("socks5h://127.0.0.1:{port}"))
+                .map_err(|err| format!("代理配置无效：{err}"))?;
+            let agent: ureq::Agent = ureq::Agent::config_builder()
+                .proxy(Some(proxy))
+                .timeout_global(Some(PROBE_TIMEOUT))
+                .max_redirects(0)
+                .user_agent("lumen-panel")
+                .http_status_as_error(false)
+                .build()
+                .into();
+            let response = agent.get(&url).call().map_err(format_ureq_error)?;
+            Ok(response.status().as_u16())
         })
+        .await
+        .map_err(|err| format!("检测任务异常：{err}"))?
     })
     .await;
     match outcome {
-        Ok(result) => result,
+        Ok(Ok(status)) => {
+            let total_ms = started.elapsed().as_millis() as u64;
+            Ok(TunnelProbeSuccess {
+                status,
+                connect_ms: total_ms,
+                ttfb_ms: total_ms,
+                total_ms,
+            })
+        }
+        Ok(Err(err)) => Err(err),
         Err(_) => Err("超时".into()),
+    }
+}
+
+fn format_ureq_error(err: ureq::Error) -> String {
+    match err {
+        ureq::Error::Timeout(_) => "超时".into(),
+        other => other.to_string(),
     }
 }
 
@@ -470,7 +613,11 @@ async fn wait_ready(ports: &[u16]) -> bool {
     }
 }
 
-async fn socks_connect(proxy_port: u16) -> Result<TcpStream, String> {
+async fn socks_connect(
+    proxy_port: u16,
+    target_host: &str,
+    target_port: u16,
+) -> Result<TcpStream, String> {
     let mut stream = TcpStream::connect(("127.0.0.1", proxy_port))
         .await
         .map_err(|err| err.to_string())?;
@@ -486,9 +633,23 @@ async fn socks_connect(proxy_port: u16) -> Result<TcpStream, String> {
     if chosen != [0x05, 0x00] {
         return Err(format!("SOCKS 握手被拒绝（代码 {}）", chosen[1]));
     }
-    let mut request = vec![0x05, 0x01, 0x00, 0x03, TEST_HOST.len() as u8];
-    request.extend_from_slice(TEST_HOST.as_bytes());
-    request.extend_from_slice(&TEST_PORT.to_be_bytes());
+    let mut request = vec![0x05, 0x01, 0x00];
+    match target_host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(v4)) => {
+            request.push(0x01);
+            request.extend_from_slice(&v4.octets());
+        }
+        Ok(IpAddr::V6(v6)) => {
+            request.push(0x04);
+            request.extend_from_slice(&v6.octets());
+        }
+        Err(_) => {
+            request.push(0x03);
+            request.push(target_host.len() as u8);
+            request.extend_from_slice(target_host.as_bytes());
+        }
+    }
+    request.extend_from_slice(&target_port.to_be_bytes());
     stream
         .write_all(&request)
         .await
@@ -527,9 +688,13 @@ async fn socks_connect(proxy_port: u16) -> Result<TcpStream, String> {
 
 // SOCKS success alone can arrive at TCP-handshake speed, so the probe only
 // counts a tunnel as working once the target answers a real HTTP request.
-async fn http_probe(stream: &mut TcpStream) -> Result<u16, String> {
+async fn http_probe(
+    stream: &mut TcpStream,
+    host_header: &str,
+    path_and_query: &str,
+) -> Result<u16, String> {
     let request = format!(
-        "GET /generate_204 HTTP/1.1\r\nHost: {TEST_HOST}\r\nUser-Agent: lumen-panel\r\nConnection: close\r\n\r\n"
+        "GET {path_and_query} HTTP/1.1\r\nHost: {host_header}\r\nUser-Agent: lumen-panel\r\nConnection: close\r\n\r\n"
     );
     stream
         .write_all(request.as_bytes())
@@ -770,7 +935,7 @@ mod tests {
                 .await
                 .unwrap();
         });
-        assert!(socks_connect(port).await.is_ok());
+        assert!(socks_connect(port, "www.gstatic.com", 80).await.is_ok());
     }
 
     #[tokio::test]
@@ -789,7 +954,12 @@ mod tests {
                 .unwrap();
         });
         let mut client = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        assert_eq!(http_probe(&mut client).await.unwrap(), 204);
+        assert_eq!(
+            http_probe(&mut client, "www.gstatic.com", "/generate_204")
+                .await
+                .unwrap(),
+            204
+        );
     }
 
     #[test]
@@ -876,11 +1046,34 @@ mod tests {
             }
         });
 
+        let target = parse_probe_target(DEFAULT_TEST_URL).unwrap();
         let probe = retry_probe(PROBE_MAX_ATTEMPTS, Duration::ZERO, || {
-            probe_tunnel_once(port)
+            probe_tunnel_once(port, &target)
         })
         .await
         .unwrap();
         assert_eq!(probe.status, 204);
+    }
+
+    #[test]
+    fn parse_probe_target_supports_http_https_ports_and_queries() {
+        assert_eq!(
+            parse_probe_target("http://cp.cloudflare.com:8080/generate_204?a=1").unwrap(),
+            ProbeTarget::Http {
+                host: "cp.cloudflare.com".into(),
+                port: 8080,
+                host_header: "cp.cloudflare.com:8080".into(),
+                path_and_query: "/generate_204?a=1".into(),
+            }
+        );
+        assert_eq!(
+            parse_probe_target("https://www.google.com/generate_204").unwrap(),
+            ProbeTarget::Https {
+                url: "https://www.google.com/generate_204".into(),
+            }
+        );
+        assert_eq!(normalize_test_url("  ").unwrap(), DEFAULT_TEST_URL);
+        assert!(normalize_test_url("ftp://example.com/204").is_err());
+        assert!(normalize_test_url("not-a-url").is_err());
     }
 }

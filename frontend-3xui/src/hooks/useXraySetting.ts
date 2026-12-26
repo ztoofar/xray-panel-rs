@@ -15,7 +15,7 @@ import {
   type OutboundTrafficRow,
 } from '@/schemas/xray';
 
-const DEFAULT_TEST_URL = 'https://www.google.com/generate_204';
+const DEFAULT_TEST_URL = 'http://www.gstatic.com/generate_204';
 // One HTTP-mode batch request tests this many outbounds through a single
 // shared temp xray instance; chunking keeps responses bounded (~30s worst
 // case — each probe is a cold plus a warm request) and lands Test All
@@ -340,10 +340,12 @@ export function useXraySetting(): UseXraySettingResult {
       const failAll = (error: string): OutboundTestResult[] =>
         outbounds.map(() => ({ success: false, error, mode: effMode }));
       try {
+        const testUrl = outboundTestUrlRef.current.trim();
         const raw = await HttpUtil.post('/panel/api/xray/testOutbounds', {
           outbounds: JSON.stringify(outbounds),
           allOutbounds: JSON.stringify(templateSettingsRef.current?.outbounds || []),
           mode: effMode,
+          ...(testUrl ? { testUrl } : {}),
         });
         const msg = parseMsg(raw, OutboundTestResultListSchema, 'xray/testOutbounds');
         if (!msg?.success || !Array.isArray(msg.obj)) return failAll(msg?.msg || 'Unknown error');

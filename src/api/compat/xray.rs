@@ -151,12 +151,7 @@ pub async fn xray_config(State(state): State<AppState>) -> AppResult<Json<Value>
         object.remove("api");
         object.remove("stats");
     }
-    let test_url = db::settings::get(&state.db, "outbound_test_url")
-        .await
-        .ok()
-        .flatten()
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "https://www.google.com/generate_204".into());
+    let test_url = crate::api::outbound_test::configured_test_url(&state).await;
     // Subscription outbounds are injected at runtime, not into the editable
     // template; the outbounds tab shows this read-only copy.
     let (subscription_outbounds, subscription_tags) =
@@ -282,12 +277,16 @@ pub async fn xray_update(State(state): State<AppState>, req: Request) -> AppResu
     let mut extra = editable_extra_from_setting(&parsed);
     crate::xray::config::normalize_extra_outbounds(&mut extra);
     if let Some(url) = params.get("outboundTestUrl") {
-        let url = if url.trim().is_empty() {
-            "https://www.google.com/generate_204"
-        } else {
-            url.trim()
+        let normalized = match crate::api::outbound_test::normalize_test_url(url) {
+            Ok(url) => url,
+            Err(err) => return Ok(fail(err)),
         };
-        db::settings::set(&state.db, "outbound_test_url", url).await?;
+        db::settings::set(
+            &state.db,
+            crate::api::outbound_test::TEST_URL_KEY,
+            &normalized,
+        )
+        .await?;
     }
     service::test_extra(&state, &extra)
         .await

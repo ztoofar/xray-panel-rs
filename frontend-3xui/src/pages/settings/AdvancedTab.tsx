@@ -138,6 +138,17 @@ export default function AdvancedTab({ allSetting, updateSetting }: AdvancedTabPr
       </SettingListItem>
       <SettingListItem
         paddings="small"
+        title={t('pages.settings.outboundCheckUrl')}
+        description={t('pages.settings.outboundCheckUrlDesc')}
+      >
+        <Input
+          value={allSetting.outboundTestUrl}
+          placeholder="http://www.gstatic.com/generate_204"
+          onChange={(e) => updateSetting({ outboundTestUrl: e.target.value })}
+        />
+      </SettingListItem>
+      <SettingListItem
+        paddings="small"
         title={t('pages.settings.outboundCheckWebhook')}
         description={t('pages.settings.outboundCheckWebhookDesc')}
       >

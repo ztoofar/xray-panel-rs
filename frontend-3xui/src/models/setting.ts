@@ -22,6 +22,7 @@ export class AllSetting {
   outboundCheckEnabled = false;
   outboundCheckTags = '';
   outboundCheckIntervalMinutes = 5;
+  outboundTestUrl = 'http://www.gstatic.com/generate_204';
   ipLimitAllowlist = '';
   panelOutbound = '';
   pageSize = 25;

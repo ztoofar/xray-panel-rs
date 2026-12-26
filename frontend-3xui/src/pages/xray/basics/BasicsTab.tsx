@@ -287,7 +287,7 @@ export default function BasicsTab({
               <Input
                 value={outboundTestUrl}
                 onChange={(e) => onChangeOutboundTestUrl(e.target.value)}
-                placeholder="https://www.google.com/generate_204"
+                placeholder="http://www.gstatic.com/generate_204"
               />
             }
           />

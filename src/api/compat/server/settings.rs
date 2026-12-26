@@ -83,6 +83,8 @@ pub async fn setting_all(State(state): State<AppState>) -> AppResult<Json<Value>
     // The poll interval lives in its own settings row because the traffic job
     // reads it directly; keep the UI value in sync with it.
     object.insert("trafficPollSecs".into(), json!(traffic_poll_secs));
+    let outbound_test_url = crate::api::outbound_test::configured_test_url(&state).await;
+    object.insert("outboundTestUrl".into(), json!(outbound_test_url));
     Ok(ok(Value::Object(object)))
 }
 
@@ -176,13 +178,26 @@ pub async fn setting_update(State(state): State<AppState>, req: Request) -> AppR
         }
         params.insert(crate::outbound_check::TAGS_KEY.into(), tags.join(","));
     }
+    if let Some(raw) = params.get("outboundTestUrl").cloned() {
+        let normalized = match crate::api::outbound_test::normalize_test_url(&raw) {
+            Ok(url) => url,
+            Err(err) => return Ok(fail(err)),
+        };
+        db::settings::set(
+            &state.db,
+            crate::api::outbound_test::TEST_URL_KEY,
+            &normalized,
+        )
+        .await?;
+        outbound_check_changed = true;
+    }
     let mut object = stored_settings(&db::settings::get_all(&state.db).await?);
 
     // Saving panel settings never restarts anything. The Xray page has its
     // own save endpoint; here we only persist values that take effect on the
     // next "restart panel" click or on the next background tick.
     for (key, value) in params {
-        if key == "xrayTemplateConfig" {
+        if key == "xrayTemplateConfig" || key == "outboundTestUrl" {
             continue;
         }
         // Keep the API key a string even when it is all digits.

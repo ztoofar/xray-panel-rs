@@ -76,7 +76,7 @@ describe('useXraySetting', () => {
   });
 
   it('keeps the outbound test URL input empty when it is cleared', async () => {
-    const payload = xrayPayload({ outboundTestUrl: 'https://www.google.com/generate_204' });
+    const payload = xrayPayload({ outboundTestUrl: 'http://www.gstatic.com/generate_204' });
     vi.spyOn(HttpUtil, 'post').mockImplementation(async (url) => {
       if (url === '/panel/api/xray/') return new Msg(true, '', JSON.stringify(payload));
       return new Msg(true, '');
