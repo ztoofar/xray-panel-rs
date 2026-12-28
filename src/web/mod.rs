@@ -24,8 +24,8 @@ const SETTINGS_HTML: &str = r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>面板设置</title>
 <style>
-:root{color-scheme:dark light;--bg:#09090b;--surface:#111114;--elev:#18181b;--text:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,0.09);--border-strong:rgba(255,255,255,0.18);--accent:#6366f1;--accent-hover:#818cf8;--ring:rgba(99,102,241,0.32)}
-@media (prefers-color-scheme:light){:root{--bg:#f8fafc;--surface:#ffffff;--elev:#ffffff;--text:#0f172a;--muted:#475569;--border:#e2e8f0;--border-strong:#cbd5e1;--accent:#4f46e5;--accent-hover:#4338ca;--ring:rgba(79,70,229,0.22)}}
+:root{color-scheme:dark light;--bg:#09090b;--surface:#111114;--elev:#18181b;--text:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,0.09);--border-strong:rgba(6,182,212,0.36);--accent:#0891b2;--accent-hover:#06b6d4;--ring:rgba(6,182,212,0.30)}
+@media (prefers-color-scheme:light){:root{--bg:#f3f9fc;--surface:#ffffff;--elev:#ffffff;--text:#0f172a;--muted:#475569;--border:rgba(8,145,178,0.22);--border-strong:rgba(8,145,178,0.42);--accent:#0891b2;--accent-hover:#0e7490;--ring:rgba(8,145,178,0.22)}}
 body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
 .wrap{max-width:720px;margin:0 auto;padding:36px 20px}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:24px;flex-wrap:wrap}

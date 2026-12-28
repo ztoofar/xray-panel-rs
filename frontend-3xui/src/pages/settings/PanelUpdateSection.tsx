@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Modal, Space, Tag, Typography, message } from 'antd';
-import { CloudDownloadOutlined, ReloadOutlined } from '@ant-design/icons';
+import { CloudDownloadOutlined, PoweroffOutlined, ReloadOutlined } from '@ant-design/icons';
 
 import { HttpUtil } from '@/utils';
 import { SettingListItem } from '@/components/ui';
@@ -24,6 +24,37 @@ interface PanelUpdateInfo {
   serviceUpdateRequired?: boolean;
 }
 
+async function waitForPanelRestart(expectedVersion?: string): Promise<boolean> {
+  const basePath = (window.X_UI_BASE_PATH || '/').replace(/\/+$/, '');
+  const healthUrl = `${basePath}/api/health`;
+  const deadline = Date.now() + 45_000;
+  let sawDown = false;
+
+  // Give the old process a moment to exit before polling.
+  await new Promise((r) => window.setTimeout(r, 1500));
+
+  while (Date.now() < deadline) {
+    try {
+      const resp = await fetch(healthUrl, { cache: 'no-store' });
+      if (resp.ok) {
+        const data = (await resp.json().catch(() => null)) as { version?: string } | null;
+        if (expectedVersion && data?.version === expectedVersion) {
+          return true;
+        }
+        if (sawDown) {
+          return true;
+        }
+      } else {
+        sawDown = true;
+      }
+    } catch {
+      sawDown = true;
+    }
+    await new Promise((r) => window.setTimeout(r, 1000));
+  }
+  return false;
+}
+
 export default function PanelUpdateSection() {
   const { t } = useTranslation();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -31,6 +62,7 @@ export default function PanelUpdateSection() {
   const [info, setInfo] = useState<PanelUpdateInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [restartNeeded, setRestartNeeded] = useState(false);
 
   const check = useCallback(async () => {
     setChecking(true);
@@ -52,6 +84,40 @@ export default function PanelUpdateSection() {
     void check();
   }, [check]);
 
+  const triggerRestartAndReload = useCallback(
+    async (expectedVersion?: string) => {
+      const hide = messageApi.loading(t('pages.settings.panelUpdateRestarting'), 0);
+      try {
+        const ready = await waitForPanelRestart(expectedVersion);
+        hide();
+        if (ready) {
+          window.location.reload();
+        } else {
+          messageApi.warning(t('pages.settings.panelUpdateRestartRequired'));
+        }
+      } catch {
+        hide();
+      }
+    },
+    [messageApi, t],
+  );
+
+  const manualRestart = useCallback(async () => {
+    setUpdating(true);
+    try {
+      const msg = (await HttpUtil.post('/panel/api/setting/restartPanel', undefined, {
+        silent: true,
+      })) as ApiMsg<unknown>;
+      if (!msg?.success) {
+        messageApi.error(msg?.msg || t('somethingWentWrong'));
+        return;
+      }
+      await triggerRestartAndReload(info?.latest);
+    } finally {
+      setUpdating(false);
+    }
+  }, [info?.latest, messageApi, t, triggerRestartAndReload]);
+
   const runUpdate = () => {
     modal.confirm({
       title: t('pages.settings.panelUpdateConfirmTitle'),
@@ -72,9 +138,9 @@ export default function PanelUpdateSection() {
             messageApi.warning(t('pages.settings.panelUpdateServiceOutdated'), 8);
           }
           if (msg.obj?.restarting) {
-            messageApi.success(t('pages.settings.panelUpdateRestarting'));
-            window.setTimeout(() => window.location.reload(), 8000);
+            await triggerRestartAndReload(msg.obj.latest);
           } else {
+            setRestartNeeded(true);
             messageApi.warning(t('pages.settings.panelUpdateRestartRequired'));
           }
         } catch {
@@ -116,7 +182,7 @@ export default function PanelUpdateSection() {
             >
               {t('pages.settings.checkUpdate')}
             </Button>
-            {info?.updateAvailable && (
+            {info?.updateAvailable && !restartNeeded && (
               <Button
                 size="small"
                 type="primary"
@@ -125,6 +191,18 @@ export default function PanelUpdateSection() {
                 onClick={runUpdate}
               >
                 {t('pages.settings.panelUpdateNow')}
+              </Button>
+            )}
+            {restartNeeded && (
+              <Button
+                size="small"
+                type="primary"
+                danger
+                icon={<PoweroffOutlined aria-hidden />}
+                loading={updating}
+                onClick={() => void manualRestart()}
+              >
+                {t('pages.settings.restartPanel')}
               </Button>
             )}
           </Space>

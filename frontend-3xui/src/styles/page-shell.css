@@ -14,7 +14,7 @@
 .sponsors-page,
 .hosts-page {
   min-height: 100vh;
-  background-color: var(--ui-bg);
+  background: transparent;
 }
 
 .index-page .ant-layout,

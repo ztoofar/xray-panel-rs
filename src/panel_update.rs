@@ -331,13 +331,18 @@ fn stage_binary(target: &Path, bytes: &[u8]) -> Result<PathBuf> {
 
 // INVOCATION_ID is inherited by shells started from a systemd session, so it
 // alone is not proof that this process is the xray-panel service. The unit sets
-// PANEL_SYSTEMD=1; legacy units fall back to comparing systemd's MainPID.
+// PANEL_SYSTEMD=1; legacy or renamed units also run directly under PID 1 with
+// INVOCATION_ID set, and we keep systemctl MainPID matching as a final fallback.
 fn running_under_systemd() -> bool {
     if std::env::var("PANEL_SYSTEMD").ok().as_deref() == Some("1") {
         return true;
     }
     if std::env::var_os("INVOCATION_ID").is_none() {
         return false;
+    }
+    #[cfg(unix)]
+    if std::os::unix::process::parent_id() == 1 {
+        return true;
     }
     let output = std::process::Command::new("systemctl")
         .args(["show", "-p", "MainPID", "--value", "xray-panel"])
@@ -448,17 +453,19 @@ pub async fn install(state: &AppState) -> Result<Value> {
             "systemd service unit differs from the release; re-run install.sh with PANEL_FORCE=1 to sync"
         );
     }
+    let systemd = running_under_systemd();
     tracing::info!(
         version = %release.version,
         target = %target.display(),
+        systemd,
         service_update_required,
         "panel binary updated"
     );
 
-    let systemd = running_under_systemd();
     if systemd {
         tokio::spawn(async {
-            tokio::time::sleep(Duration::from_millis(1500)).await;
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            tracing::info!("exiting process so systemd restarts the updated panel binary");
             // Restart=on-failure brings the new binary back.
             std::process::exit(1);
         });

@@ -2,6 +2,14 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.72] - 2026-12-28
+
+### Changed
+- 面板主色调切换为清新青蓝色（Cyan / Teal `#0891b2`），浅色模式采用极淡工程微网格底与青色细边框卡片，深色 / OLED 模式保持中性深炭底搭配同色系青蓝强调。
+
+### Fixed
+- 修复面板在线更新后部分 systemd 环境未自动重启的问题：增强 `running_under_systemd()`（支持 `INVOCATION_ID` + PID 1 判定），前端改为轮询 `/api/health` 等待新版本上线后自动刷新，并在非 systemd 环境下提供一键「重启面板」按钮兜底。
+
 ## [0.2.71] - 2026-12-28
 
 ### Fixed

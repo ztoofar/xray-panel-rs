@@ -35,34 +35,38 @@ body {
   margin: 0;
 }
 
-/* ---- Light Theme Tokens (Crisp Neutral Daylight) ---- */
+/* ---- Light Theme Tokens (Clean Cyan/Teal Daylight) ---- */
 body.light {
-  --ui-bg: #f8fafc;
+  --ui-bg: #f3f9fc;
   --ui-surface: #ffffff;
   --ui-surface-elevated: #ffffff;
-  --ui-surface-subtle: #f1f5f9;
-  --ui-surface-hover: #f8fafc;
+  --ui-surface-subtle: #eff8fc;
+  --ui-surface-hover: #f4fafd;
   --ui-sider-bg: #ffffff;
-  --ui-header-bg: rgba(255, 255, 255, 0.85);
+  --ui-header-bg: rgba(255, 255, 255, 0.88);
   --ui-text: #0f172a;
   --ui-text-secondary: #475569;
   --ui-text-muted: #64748b;
-  --ui-border: #e2e8f0;
-  --ui-border-subtle: #f1f5f9;
-  --ui-border-strong: #cbd5e1;
-  --ui-accent: #4f46e5;
-  --ui-accent-hover: #4338ca;
-  --ui-accent-soft: rgba(79, 70, 229, 0.08);
-  --ui-focus-ring: rgba(79, 70, 229, 0.22);
-  --ui-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ui-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --ui-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --ui-shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.05);
-  background: var(--ui-bg);
+  --ui-border: rgba(8, 145, 178, 0.22);
+  --ui-border-subtle: rgba(8, 145, 178, 0.11);
+  --ui-border-strong: rgba(8, 145, 178, 0.42);
+  --ui-accent: #0891b2;
+  --ui-accent-hover: #0e7490;
+  --ui-accent-soft: rgba(8, 145, 178, 0.10);
+  --ui-focus-ring: rgba(8, 145, 178, 0.22);
+  --ui-shadow-xs: 0 1px 2px rgba(8, 145, 178, 0.05);
+  --ui-shadow-sm: 0 2px 6px rgba(8, 145, 178, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ui-shadow-md: 0 8px 24px rgba(8, 145, 178, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --ui-shadow-lg: 0 20px 48px rgba(8, 145, 178, 0.14), 0 4px 12px rgba(15, 23, 42, 0.05);
+  background-color: var(--ui-bg);
+  background-image:
+    linear-gradient(to right, rgba(8, 145, 178, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(8, 145, 178, 0.045) 1px, transparent 1px);
+  background-size: 28px 28px;
   color: var(--ui-text);
 }
 
-/* ---- Dark Theme Tokens (Neutral Carbon) ---- */
+/* ---- Dark Theme Tokens (Neutral Carbon + Cyan/Teal) ---- */
 body.dark {
   --ui-bg: #09090b;
   --ui-surface: #111114;
@@ -76,11 +80,11 @@ body.dark {
   --ui-text-muted: #71717a;
   --ui-border: rgba(255, 255, 255, 0.09);
   --ui-border-subtle: rgba(255, 255, 255, 0.055);
-  --ui-border-strong: rgba(255, 255, 255, 0.18);
-  --ui-accent: #6366f1;
-  --ui-accent-hover: #818cf8;
-  --ui-accent-soft: rgba(99, 102, 241, 0.14);
-  --ui-focus-ring: rgba(99, 102, 241, 0.32);
+  --ui-border-strong: rgba(6, 182, 212, 0.36);
+  --ui-accent: #06b6d4;
+  --ui-accent-hover: #22d3ee;
+  --ui-accent-soft: rgba(6, 182, 212, 0.14);
+  --ui-focus-ring: rgba(6, 182, 212, 0.30);
   --ui-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
   --ui-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.03);
   --ui-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);

@@ -56,10 +56,10 @@ const SHARED_GEOMETRY_TOKENS = {
   motionDurationSlow: '0.24s',
 };
 
-// Light: Crisp Neutral Daylight (Slate + Indigo, WCAG 2.2 AA compliant)
+// Light: Clean Cyan/Teal Daylight (WCAG 2.2 AA compliant)
 const LIGHT_TOKENS = {
-  colorBgBase: '#f8fafc',
-  colorBgLayout: '#f8fafc',
+  colorBgBase: '#f3f9fc',
+  colorBgLayout: '#f3f9fc',
   colorBgContainer: '#ffffff',
   colorBgElevated: '#ffffff',
   colorBgSpotlight: '#0f172a',
@@ -69,26 +69,26 @@ const LIGHT_TOKENS = {
   colorTextQuaternary: '#94a3b8',
   colorTextDescription: '#475569',
   colorTextPlaceholder: '#94a3b8',
-  colorBorder: '#e2e8f0',
-  colorBorderSecondary: '#f1f5f9',
-  colorSplit: '#e2e8f0',
-  colorFillAlter: '#f8fafc',
-  colorFillSecondary: '#f1f5f9',
-  colorFillTertiary: '#f8fafc',
-  colorPrimary: '#4f46e5',
-  colorPrimaryHover: '#4338ca',
-  colorPrimaryActive: '#3730a3',
-  colorInfo: '#2563eb',
+  colorBorder: '#cce7f0',
+  colorBorderSecondary: '#e5f3f8',
+  colorSplit: '#d9eef5',
+  colorFillAlter: '#f4fafd',
+  colorFillSecondary: '#e8f5fa',
+  colorFillTertiary: '#f2f9fc',
+  colorPrimary: '#0891b2',
+  colorPrimaryHover: '#0e7490',
+  colorPrimaryActive: '#155e75',
+  colorInfo: '#0284c7',
   colorSuccess: '#059669',
   colorSuccessText: '#047857',
   colorWarning: '#d97706',
   colorError: '#dc2626',
   colorErrorText: '#b91c1c',
-  colorLink: '#4f46e5',
-  colorLinkHover: '#4338ca',
+  colorLink: '#0891b2',
+  colorLinkHover: '#0e7490',
 };
 
-// Dark: Modern Neutral Carbon (Zinc + Indigo)
+// Dark: Modern Neutral Carbon + Cyan/Teal Accent
 const DARK_TOKENS = {
   colorBgBase: '#09090b',
   colorBgLayout: '#09090b',
@@ -107,15 +107,15 @@ const DARK_TOKENS = {
   colorFillAlter: 'rgba(255, 255, 255, 0.03)',
   colorFillSecondary: 'rgba(255, 255, 255, 0.06)',
   colorFillTertiary: 'rgba(255, 255, 255, 0.04)',
-  colorPrimary: '#6366f1',
-  colorPrimaryHover: '#818cf8',
-  colorPrimaryActive: '#4f46e5',
-  colorInfo: '#3b82f6',
+  colorPrimary: '#0891b2',
+  colorPrimaryHover: '#06b6d4',
+  colorPrimaryActive: '#0e7490',
+  colorInfo: '#38bdf8',
   colorSuccess: '#10b981',
   colorWarning: '#f59e0b',
   colorError: '#f43f5e',
-  colorLink: '#818cf8',
-  colorLinkHover: '#a5b4fc',
+  colorLink: '#22d3ee',
+  colorLinkHover: '#67e8f9',
 };
 
 // Ultra-Dark: True OLED Black
@@ -130,12 +130,12 @@ const ULTRA_DARK_TOKENS = {
 };
 
 const LIGHT_LAYOUT_TOKENS = {
-  bodyBg: '#f8fafc',
+  bodyBg: '#f3f9fc',
   headerBg: '#ffffff',
   headerColor: '#0f172a',
-  footerBg: '#f8fafc',
+  footerBg: '#f3f9fc',
   siderBg: '#ffffff',
-  triggerBg: '#f1f5f9',
+  triggerBg: '#e8f5fa',
   triggerColor: '#0f172a',
 };
 
@@ -163,10 +163,10 @@ const LIGHT_MENU_TOKENS = {
   itemBg: 'transparent',
   subMenuItemBg: 'transparent',
   itemColor: '#475569',
-  itemHoverBg: '#f1f5f9',
+  itemHoverBg: 'rgba(8, 145, 178, 0.06)',
   itemHoverColor: '#0f172a',
-  itemSelectedBg: 'rgba(79, 70, 229, 0.09)',
-  itemSelectedColor: '#4f46e5',
+  itemSelectedBg: 'rgba(8, 145, 178, 0.10)',
+  itemSelectedColor: '#0e7490',
   itemBorderRadius: 8,
   itemHeight: 38,
 };
@@ -178,8 +178,8 @@ const DARK_MENU_TOKENS = {
   darkItemColor: '#a1a1aa',
   darkItemHoverBg: 'rgba(255, 255, 255, 0.06)',
   darkItemHoverColor: '#f4f4f5',
-  darkItemSelectedBg: 'rgba(99, 102, 241, 0.16)',
-  darkItemSelectedColor: '#a5b4fc',
+  darkItemSelectedBg: 'rgba(6, 182, 212, 0.14)',
+  darkItemSelectedColor: '#22d3ee',
   itemBorderRadius: 8,
   itemHeight: 38,
 };
@@ -187,11 +187,11 @@ const DARK_MENU_TOKENS = {
 const ULTRA_DARK_MENU_TOKENS = {
   ...DARK_MENU_TOKENS,
   darkPopupBg: '#121215',
-  darkItemSelectedBg: 'rgba(99, 102, 241, 0.18)',
+  darkItemSelectedBg: 'rgba(6, 182, 212, 0.16)',
 };
 
 const LIGHT_CARD_TOKENS = {
-  colorBorderSecondary: '#e2e8f0',
+  colorBorderSecondary: '#cce7f0',
   headerFontSize: 15,
 };
 
@@ -206,13 +206,13 @@ const ULTRA_DARK_CARD_TOKENS = {
 };
 
 const LIGHT_TABLE_TOKENS = {
-  headerBg: '#f8fafc',
-  headerColor: '#475569',
+  headerBg: '#f2f9fc',
+  headerColor: '#335568',
   headerSplitColor: 'transparent',
-  borderColor: '#f1f5f9',
-  rowHoverBg: '#f8fafc',
-  rowSelectedBg: 'rgba(79, 70, 229, 0.06)',
-  rowSelectedHoverBg: 'rgba(79, 70, 229, 0.10)',
+  borderColor: '#e5f3f8',
+  rowHoverBg: '#f4fafd',
+  rowSelectedBg: 'rgba(8, 145, 178, 0.08)',
+  rowSelectedHoverBg: 'rgba(8, 145, 178, 0.12)',
   cellPaddingBlock: 12,
   cellPaddingInline: 16,
 };
@@ -223,8 +223,8 @@ const DARK_TABLE_TOKENS = {
   headerSplitColor: 'transparent',
   borderColor: 'rgba(255, 255, 255, 0.06)',
   rowHoverBg: 'rgba(255, 255, 255, 0.03)',
-  rowSelectedBg: 'rgba(99, 102, 241, 0.12)',
-  rowSelectedHoverBg: 'rgba(99, 102, 241, 0.18)',
+  rowSelectedBg: 'rgba(6, 182, 212, 0.12)',
+  rowSelectedHoverBg: 'rgba(6, 182, 212, 0.18)',
   cellPaddingBlock: 12,
   cellPaddingInline: 16,
 };
