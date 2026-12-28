@@ -10,7 +10,7 @@ use serde_json::{json, Map, Value};
 use super::create_client_from_params;
 use super::credentials::compat_client_settings;
 use crate::{
-    api::compat::{fail, json_i64_list, json_string_list, ok, read_params},
+    api::compat::{fail, json_i64_list, json_string_list, ok_msg, read_params},
     db,
     error::AppResult,
     service,
@@ -67,7 +67,15 @@ pub async fn clients_bulk_create(
         }
     }
     tracing::info!(created, skipped = skipped.len(), "clients bulk created");
-    Ok(ok(json!({ "created": created, "skipped": skipped })))
+    let msg = if skipped.is_empty() {
+        format!("已批量创建 {created} 个客户端")
+    } else {
+        format!("已创建 {created} 个客户端，跳过 {} 个", skipped.len())
+    };
+    Ok(ok_msg(
+        msg,
+        json!({ "created": created, "skipped": skipped }),
+    ))
 }
 
 async fn set_clients_enable(state: &AppState, emails: &[String], enable: bool) -> AppResult<Value> {
@@ -90,7 +98,9 @@ pub async fn clients_bulk_enable(
 ) -> AppResult<Json<Value>> {
     let params = read_params(req).await?;
     let emails = json_string_list(&params, "emails");
-    Ok(ok(set_clients_enable(&state, &emails, true).await?))
+    let obj = set_clients_enable(&state, &emails, true).await?;
+    let affected = obj.get("affected").and_then(Value::as_i64).unwrap_or(0);
+    Ok(ok_msg(format!("已启用 {affected} 个客户端"), obj))
 }
 
 pub async fn clients_bulk_disable(
@@ -99,7 +109,9 @@ pub async fn clients_bulk_disable(
 ) -> AppResult<Json<Value>> {
     let params = read_params(req).await?;
     let emails = json_string_list(&params, "emails");
-    Ok(ok(set_clients_enable(&state, &emails, false).await?))
+    let obj = set_clients_enable(&state, &emails, false).await?;
+    let affected = obj.get("affected").and_then(Value::as_i64).unwrap_or(0);
+    Ok(ok_msg(format!("已禁用 {affected} 个客户端"), obj))
 }
 
 pub async fn clients_bulk_del(
@@ -119,7 +131,10 @@ pub async fn clients_bulk_del(
     if affected > 0 {
         let _ = service::apply(&state).await;
     }
-    Ok(ok(json!({ "affected": affected, "deleted": affected })))
+    Ok(ok_msg(
+        format!("已删除 {affected} 个客户端"),
+        json!({ "affected": affected, "deleted": affected }),
+    ))
 }
 
 pub async fn clients_bulk_adjust(
@@ -146,7 +161,10 @@ pub async fn clients_bulk_adjust(
     if affected > 0 {
         let _ = service::apply(&state).await;
     }
-    Ok(ok(json!({ "affected": affected })))
+    Ok(ok_msg(
+        format!("已调整 {affected} 个客户端额度"),
+        json!({ "affected": affected }),
+    ))
 }
 
 async fn attach_emails(
@@ -213,7 +231,9 @@ pub async fn clients_bulk_attach(
     let params = read_params(req).await?;
     let emails = json_string_list(&params, "emails");
     let ids = json_i64_list(&params, "inboundIds");
-    Ok(ok(attach_emails(&state, &emails, &ids, true).await?))
+    let obj = attach_emails(&state, &emails, &ids, true).await?;
+    let affected = obj.get("affected").and_then(Value::as_i64).unwrap_or(0);
+    Ok(ok_msg(format!("已为 {affected} 个客户端关联入站"), obj))
 }
 
 pub async fn clients_bulk_detach(
@@ -223,7 +243,9 @@ pub async fn clients_bulk_detach(
     let params = read_params(req).await?;
     let emails = json_string_list(&params, "emails");
     let ids = json_i64_list(&params, "inboundIds");
-    Ok(ok(attach_emails(&state, &emails, &ids, false).await?))
+    let obj = attach_emails(&state, &emails, &ids, false).await?;
+    let affected = obj.get("affected").and_then(Value::as_i64).unwrap_or(0);
+    Ok(ok_msg(format!("已为 {affected} 个客户端解绑入站"), obj))
 }
 
 pub async fn client_attach(
@@ -233,7 +255,10 @@ pub async fn client_attach(
 ) -> AppResult<Json<Value>> {
     let params = read_params(req).await?;
     let ids = json_i64_list(&params, "inboundIds");
-    Ok(ok(attach_emails(&state, &[email], &ids, true).await?))
+    Ok(ok_msg(
+        "已关联入站",
+        attach_emails(&state, &[email], &ids, true).await?,
+    ))
 }
 
 pub async fn client_detach(
@@ -243,7 +268,10 @@ pub async fn client_detach(
 ) -> AppResult<Json<Value>> {
     let params = read_params(req).await?;
     let ids = json_i64_list(&params, "inboundIds");
-    Ok(ok(attach_emails(&state, &[email], &ids, false).await?))
+    Ok(ok_msg(
+        "已解绑入站",
+        attach_emails(&state, &[email], &ids, false).await?,
+    ))
 }
 
 pub async fn clients_groups_bulk_add(
@@ -260,7 +288,10 @@ pub async fn clients_groups_bulk_add(
             affected += 1;
         }
     }
-    Ok(ok(json!({ "affected": affected })))
+    Ok(ok_msg(
+        format!("已将 {affected} 个客户端加入分组「{group}」"),
+        json!({ "affected": affected }),
+    ))
 }
 
 pub async fn clients_groups_bulk_remove(
@@ -276,7 +307,10 @@ pub async fn clients_groups_bulk_remove(
             affected += 1;
         }
     }
-    Ok(ok(json!({ "affected": affected })))
+    Ok(ok_msg(
+        format!("已将 {affected} 个客户端移出分组"),
+        json!({ "affected": affected }),
+    ))
 }
 
 pub async fn clients_del_depleted(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -285,7 +319,10 @@ pub async fn clients_del_depleted(State(state): State<AppState>) -> AppResult<Js
     if deleted > 0 {
         let _ = service::apply(&state).await;
     }
-    Ok(ok(json!({ "deleted": deleted })))
+    Ok(ok_msg(
+        format!("已清理 {deleted} 个已耗尽客户端"),
+        json!({ "deleted": deleted }),
+    ))
 }
 
 pub async fn clients_del_orphans(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -299,5 +336,8 @@ pub async fn clients_del_orphans(State(state): State<AppState>) -> AppResult<Jso
             deleted += 1;
         }
     }
-    Ok(ok(json!({ "deleted": deleted })))
+    Ok(ok_msg(
+        format!("已清理 {deleted} 个孤立客户端"),
+        json!({ "deleted": deleted }),
+    ))
 }

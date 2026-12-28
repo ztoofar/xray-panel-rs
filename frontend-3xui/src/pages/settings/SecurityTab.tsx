@@ -63,9 +63,12 @@ export default function SecurityTab() {
   const sendUpdateUser = useCallback(async () => {
     setUpdating(true);
     try {
-      const msg = (await HttpUtil.post('/panel/api/setting/updateUser', user)) as ApiMsg;
+      const msg = (await HttpUtil.post('/panel/api/setting/updateUser', user, {
+        silent: true,
+      })) as ApiMsg;
       if (msg?.success) {
-        await HttpUtil.post('/logout');
+        messageApi.success(msg.msg || t('pages.settings.userUpdated', { defaultValue: '账号凭据已更新' }));
+        await HttpUtil.post('/logout', undefined, { silent: true });
         window.location.replace(window.X_UI_BASE_PATH || '/');
       } else if (msg?.msg) {
         messageApi.error(msg.msg);
@@ -73,12 +76,14 @@ export default function SecurityTab() {
     } finally {
       setUpdating(false);
     }
-  }, [user, messageApi]);
+  }, [user, messageApi, t]);
 
   const startSetup2fa = useCallback(async () => {
     setTfaLoading(true);
     try {
-      const msg = (await HttpUtil.post('/panel/api/setting/2fa/setup')) as ApiMsg<TwoFactorSetup>;
+      const msg = (await HttpUtil.post('/panel/api/setting/2fa/setup', undefined, {
+        silent: true,
+      })) as ApiMsg<TwoFactorSetup>;
       if (msg?.success && msg.obj) {
         setTfaSetup(msg.obj);
         setTfaPassword('');
@@ -95,13 +100,17 @@ export default function SecurityTab() {
     if (!tfaSetup) return;
     setTfaLoading(true);
     try {
-      const msg = (await HttpUtil.post('/panel/api/setting/2fa/enable', {
-        currentPassword: tfaPassword,
-        secret: tfaSetup.secret,
-        code: tfaCode,
-      })) as ApiMsg;
+      const msg = (await HttpUtil.post(
+        '/panel/api/setting/2fa/enable',
+        {
+          currentPassword: tfaPassword,
+          secret: tfaSetup.secret,
+          code: tfaCode,
+        },
+        { silent: true },
+      )) as ApiMsg;
       if (msg?.success) {
-        messageApi.success(t('pages.settings.twoFactorEnabledMsg'));
+        messageApi.success(msg.msg || t('pages.settings.twoFactorEnabledMsg'));
         setTfaSetup(null);
         setTfaPassword('');
         setTfaCode('');
@@ -117,12 +126,16 @@ export default function SecurityTab() {
   const confirmDisable2fa = useCallback(async () => {
     setTfaLoading(true);
     try {
-      const msg = (await HttpUtil.post('/panel/api/setting/2fa/disable', {
-        currentPassword: tfaPassword,
-        code: tfaCode,
-      })) as ApiMsg;
+      const msg = (await HttpUtil.post(
+        '/panel/api/setting/2fa/disable',
+        {
+          currentPassword: tfaPassword,
+          code: tfaCode,
+        },
+        { silent: true },
+      )) as ApiMsg;
       if (msg?.success) {
-        messageApi.success(t('pages.settings.twoFactorDisabledMsg'));
+        messageApi.success(msg.msg || t('pages.settings.twoFactorDisabledMsg'));
         setTfaPassword('');
         setTfaCode('');
         await load2faStatus();

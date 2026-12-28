@@ -203,7 +203,7 @@ export default function BalancersTab({
   async function setOverride(tag: string, target: string) {
     const msg = await HttpUtil.post('/panel/api/xray/balancerOverride', { tag, target });
     if (msg?.success) await refreshLive();
-    else messageApi.error(msg?.msg || t('somethingWentWrong'));
+    else if (msg && !msg.msg) messageApi.error(t('somethingWentWrong'));
   }
 
   function openAdd() {

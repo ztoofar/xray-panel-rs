@@ -7,7 +7,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use super::{fail, ok, read_params};
+use super::{fail, ok, ok_msg, read_params};
 use crate::{db, error::AppResult, service, state::AppState};
 
 #[derive(Debug, Deserialize, Default)]
@@ -257,7 +257,14 @@ pub async fn xray_balancer_override(State(state): State<AppState>, req: Request)
     }
     let target = params.get("target").map(|value| value.trim()).unwrap_or("");
     match crate::xray::router::override_balancer(&state.cfg.xray_api_url(), tag, target).await {
-        Ok(()) => ok(Value::Null),
+        Ok(()) => {
+            let msg = if target.is_empty() {
+                format!("已清除负载均衡「{tag}」手动指定")
+            } else {
+                format!("已将负载均衡「{tag}」切换至「{target}」")
+            };
+            ok_msg(msg, Value::Null)
+        }
         Err(err) => fail(format!("切换负载均衡目标失败：{err:#}")),
     }
 }
@@ -304,7 +311,7 @@ pub async fn xray_update(State(state): State<AppState>, req: Request) -> AppResu
     service::apply(&state)
         .await
         .map_err(|err| crate::error::AppError::Apply(format!("已保存，但应用配置失败：{err}")))?;
-    Ok(ok(Value::Null))
+    Ok(ok_msg("Xray 配置已保存并生效", Value::Null))
 }
 
 pub async fn xray_reset_outbound_traffic(
@@ -318,10 +325,11 @@ pub async fn xray_reset_outbound_traffic(
         .filter(|value| !value.is_empty() && *value != "-alltags-")
     {
         db::outbounds::reset_traffic(&state.db, tag).await?;
+        Ok(ok_msg(format!("已重置出站「{tag}」流量"), Value::Null))
     } else {
         db::outbounds::reset_all(&state.db).await?;
+        Ok(ok_msg("已重置全部出站流量", Value::Null))
     }
-    Ok(ok(Value::Null))
 }
 
 pub async fn xray_set_outbound_limit(
@@ -427,5 +435,5 @@ pub async fn xray_set_outbound_limit(
             "enabled": enabled_param.unwrap_or(true),
         }),
     };
-    Ok(ok(payload))
+    Ok(ok_msg(format!("已更新出站「{tag}」限额设置"), payload))
 }

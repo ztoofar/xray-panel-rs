@@ -24,19 +24,20 @@ const SETTINGS_HTML: &str = r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>面板设置</title>
 <style>
-body{margin:0;background:#0b1220;color:#d6e2f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
-.wrap{max-width:760px;margin:0 auto;padding:24px 16px}
-.bar{display:flex;gap:12px;align-items:center;margin-bottom:20px;flex-wrap:wrap}
-.bar strong{font-size:18px}.bar .spacer{flex:1}
-a,button{background:#1f2a3d;color:#d6e2f0;border:1px solid #2d3b52;border-radius:6px;padding:7px 12px;font-size:13px;cursor:pointer;text-decoration:none}
-button.primary{background:#1677ff;border-color:#1677ff}button:hover,a:hover{filter:brightness(1.15)}
-.card{background:#111a2b;border:1px solid #1f2a3d;border-radius:8px;padding:16px;margin-bottom:16px}
-.card h3{margin:0 0 12px;font-size:15px}
-label{display:block;color:#8fa3bf;font-size:12px;margin:10px 0 4px}
-input[type=text],input[type=password],input[type=file]{width:100%;box-sizing:border-box;background:#0b1220;color:#d6e2f0;border:1px solid #2d3b52;border-radius:6px;padding:8px 10px}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
-#msg{min-height:20px;font-size:13px;margin:10px 0}#msg.err{color:#ff7875}#msg.ok{color:#95de64}
-.note{color:#8fa3bf;font-size:12px;line-height:1.6}
+body{margin:0;background:#09090b;color:#f4f4f5;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:720px;margin:0 auto;padding:32px 20px}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:24px;flex-wrap:wrap}
+.bar strong{font-size:20px;font-weight:600;letter-spacing:-0.02em}.bar .spacer{flex:1}
+a,button{background:#18181c;color:#f4f4f5;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
+button.primary{background:#3b82f6;border-color:#3b82f6;color:#fff}button:hover,a:hover{border-color:rgba(255,255,255,0.22);background:#202026}button.primary:hover{background:#2563eb;border-color:#2563eb}
+.card{background:#111114;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,0.32)}
+.card h3{margin:0 0 14px;font-size:15px;font-weight:600;color:#f4f4f5}
+label{display:block;color:#a1a1aa;font-size:12px;font-weight:500;margin:12px 0 6px}
+input[type=text],input[type=password],input[type=file]{width:100%;box-sizing:border-box;background:#0d0d10;color:#f4f4f5;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:9px 12px;font-size:13px;outline:none}
+input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,0.25)}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
+#msg{min-height:20px;font-size:13px;margin:0 0 16px;padding:0;border-radius:8px}#msg.ok{padding:10px 14px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#34d399}#msg.err{padding:10px 14px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#f87171}
+.note{color:#a1a1aa;font-size:12.5px;line-height:1.6}
 </style></head><body><div class="wrap">
 <div class="bar"><strong>面板设置</strong><span class="spacer"></span><a href="__BASE__/panel/inbounds">返回面板</a><button id="logout">退出登录</button></div>
 <div id="msg"></div>

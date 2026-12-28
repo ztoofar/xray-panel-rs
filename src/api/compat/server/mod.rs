@@ -20,7 +20,7 @@ use axum::{
 };
 use serde_json::{json, Value};
 
-use super::{fail, ok, read_params};
+use super::{fail, ok, ok_msg, read_params};
 use crate::{
     api::{logs, public_ip},
     db::models::now,
@@ -167,7 +167,7 @@ pub async fn server_xray_log_files(State(state): State<AppState>) -> Json<Value>
 pub async fn server_restart_xray(State(state): State<AppState>) -> Json<Value> {
     tracing::info!("xray restart requested from dashboard");
     match service::restart_xray(&state).await {
-        Ok(()) => ok(Value::Null),
+        Ok(()) => ok_msg("Xray 重启成功", Value::Null),
         Err(err) => fail(format!("重启 Xray 失败：{err}")),
     }
 }
@@ -175,7 +175,7 @@ pub async fn server_restart_xray(State(state): State<AppState>) -> Json<Value> {
 pub async fn server_stop_xray(State(state): State<AppState>) -> Json<Value> {
     tracing::info!("xray stop requested from dashboard");
     state.xray.stop().await;
-    ok(Value::Null)
+    ok_msg("Xray 已停止", Value::Null)
 }
 
 pub async fn server_config_json(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -200,7 +200,10 @@ pub async fn server_install_xray(
         return fail("缺少 Xray 版本参数");
     }
     match crate::updates::install_xray(&state, version.trim()).await {
-        Ok(()) => ok(Value::Null),
+        Ok(()) => ok_msg(
+            format!("Xray {} 安装并启动成功", version.trim()),
+            Value::Null,
+        ),
         Err(err) => fail(format!("安装 Xray {version} 失败：{err:#}")),
     }
 }
@@ -214,14 +217,17 @@ pub async fn panel_update_check(State(state): State<AppState>) -> Json<Value> {
 
 pub async fn panel_update_run(State(state): State<AppState>) -> Json<Value> {
     match crate::panel_update::install(&state).await {
-        Ok(info) => ok(info),
+        Ok(info) => ok_msg("面板更新已启动", info),
         Err(err) => fail(format!("更新面板失败：{err:#}")),
     }
 }
 
 pub async fn server_update_geofile_all(State(state): State<AppState>) -> Json<Value> {
     match crate::updates::update_geofile(&state, None).await {
-        Ok(count) => ok(json!({ "installed": count })),
+        Ok(count) => ok_msg(
+            format!("已更新 {count} 个 Geofile"),
+            json!({ "installed": count }),
+        ),
         Err(err) => fail(format!("更新 Geofiles 失败：{err:#}")),
     }
 }
@@ -231,7 +237,10 @@ pub async fn server_update_geofile_one(
     Path(file): Path<String>,
 ) -> Json<Value> {
     match crate::updates::update_geofile(&state, Some(file.trim())).await {
-        Ok(count) => ok(json!({ "installed": count })),
+        Ok(count) => ok_msg(
+            format!("已更新 Geofile（共 {count} 个）"),
+            json!({ "installed": count }),
+        ),
         Err(err) => fail(format!("更新 Geofile 失败：{err:#}")),
     }
 }

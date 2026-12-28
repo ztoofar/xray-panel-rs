@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 
 use super::credentials::{compat_client_settings, ensure_sub_id};
 use crate::{
-    api::compat::{fail, ok, read_params},
+    api::compat::{fail, ok, ok_msg, read_params},
     db::{self, models::Client},
     error::AppResult,
     service,
@@ -284,5 +284,13 @@ pub async fn clients_import(State(state): State<AppState>, req: Request) -> AppR
             return Ok(fail(format!("客户端已导入，但应用 Xray 配置失败：{err}")));
         }
     }
-    Ok(ok(json!({ "created": created, "skipped": skipped })))
+    let msg = if skipped.is_empty() {
+        format!("已导入 {created} 个客户端")
+    } else {
+        format!("已导入 {created} 个客户端，跳过 {} 个", skipped.len())
+    };
+    Ok(ok_msg(
+        msg,
+        json!({ "created": created, "skipped": skipped }),
+    ))
 }

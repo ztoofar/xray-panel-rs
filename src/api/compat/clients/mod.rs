@@ -21,7 +21,7 @@ use axum::{
 };
 use serde_json::{json, Map, Value};
 
-use super::{fail, ok, read_params, stored_settings};
+use super::{fail, ok, ok_msg, read_params, stored_settings};
 use crate::{
     db::{
         self,
@@ -645,8 +645,10 @@ pub async fn client_add(State(state): State<AppState>, req: Request) -> AppResul
         return Ok(fail(format!("客户端已保存，但应用 Xray 配置失败：{err}")));
     }
     tracing::info!(email = %client.email, "client created");
-    Ok(ok(
-        serde_json::to_value(&client).unwrap_or_else(|_| json!({}))
+    let msg = format!("已添加客户端「{}」", client.email);
+    Ok(ok_msg(
+        msg,
+        serde_json::to_value(&client).unwrap_or_else(|_| json!({})),
     ))
 }
 
@@ -734,8 +736,10 @@ pub async fn client_update(
         previous_email = %existing.email,
         "client updated"
     );
-    Ok(ok(
-        serde_json::to_value(&client).unwrap_or_else(|_| json!({}))
+    let msg = format!("已更新客户端「{}」", client.email);
+    Ok(ok_msg(
+        msg,
+        serde_json::to_value(&client).unwrap_or_else(|_| json!({})),
     ))
 }
 
@@ -751,7 +755,10 @@ pub async fn client_delete(
         return Ok(fail(format!("客户端已删除，但应用 Xray 配置失败：{err}")));
     }
     tracing::info!(email = %client.email, "client deleted");
-    Ok(ok(Value::Null))
+    Ok(ok_msg(
+        format!("已删除客户端「{}」", client.email),
+        Value::Null,
+    ))
 }
 
 fn compat_inbound_ids(params: &HashMap<String, String>, existing: Option<&[i64]>) -> Vec<i64> {
@@ -821,12 +828,15 @@ pub async fn client_reset_traffic(
         return Ok(fail("客户端不存在"));
     };
     db::clients::reset_traffic(&state.db, client.id).await?;
-    Ok(ok(Value::Null))
+    Ok(ok_msg(
+        format!("已重置客户端「{}」流量", client.email),
+        Value::Null,
+    ))
 }
 
 pub async fn clients_reset_all_traffic(State(state): State<AppState>) -> AppResult<Json<Value>> {
     for client in db::clients::list_all(&state.db).await? {
         db::clients::reset_traffic(&state.db, client.id).await?;
     }
-    Ok(ok(Value::Null))
+    Ok(ok_msg("已重置全部客户端流量", Value::Null))
 }

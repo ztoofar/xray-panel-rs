@@ -5,7 +5,9 @@ use axum::{
 use serde_json::{json, Value};
 
 use crate::{
-    api::compat::{coerce_form_value, fail, ok, read_params, stored_settings, template_string},
+    api::compat::{
+        coerce_form_value, fail, ok, ok_msg, read_params, stored_settings, template_string,
+    },
     auth::{self, AuthCtx, SESSION_TTL},
     db::{self, models::now},
     error::AppResult,
@@ -224,7 +226,7 @@ pub async fn setting_update(State(state): State<AppState>, req: Request) -> AppR
     if let Some(path) = base_path_update {
         state.set_base_path(path);
     }
-    Ok(ok(Value::Null))
+    Ok(ok_msg("面板设置已保存", Value::Null))
 }
 
 pub async fn setting_defaults(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -339,7 +341,7 @@ pub async fn setting_update_user(
     };
     db::users::update(&state.db, user.id, &username, &password_hash).await?;
     db::sessions::delete_for_user(&state.db, user.id).await?;
-    Ok(ok(Value::Null))
+    Ok(ok_msg("账号凭据已更新，请重新登录", Value::Null))
 }
 
 pub async fn setting_restart_panel() -> Json<Value> {
@@ -348,7 +350,7 @@ pub async fn setting_restart_panel() -> Json<Value> {
         tokio::time::sleep(std::time::Duration::from_millis(400)).await;
         std::process::exit(1);
     });
-    ok(Value::Null)
+    ok_msg("面板正在重启，请稍后刷新", Value::Null)
 }
 
 pub async fn setting_2fa_status(State(state): State<AppState>) -> Json<Value> {
@@ -402,7 +404,7 @@ pub async fn setting_2fa_enable(
         .await
         .map_err(crate::error::AppError::Internal)?;
     tracing::info!(username = %user.username, "2FA enabled");
-    Ok(ok(json!({ "enabled": true })))
+    Ok(ok_msg("两步验证已开启", json!({ "enabled": true })))
 }
 
 pub async fn setting_2fa_disable(
@@ -433,5 +435,5 @@ pub async fn setting_2fa_disable(
         .await
         .map_err(crate::error::AppError::Internal)?;
     tracing::info!(username = %user.username, "2FA disabled");
-    Ok(ok(json!({ "enabled": false })))
+    Ok(ok_msg("两步验证已关闭", json!({ "enabled": false })))
 }

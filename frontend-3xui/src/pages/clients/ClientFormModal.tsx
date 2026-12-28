@@ -203,7 +203,7 @@ export default function ClientFormModal({
         );
       }
       if (msg?.success) close();
-      else if (msg?.msg) messageApi.error(msg.msg);
+      else if (msg && !msg.msg) messageApi.error(t('somethingWentWrong'));
     } finally {
       setSaving(false);
     }

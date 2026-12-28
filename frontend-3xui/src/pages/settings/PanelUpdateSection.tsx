@@ -35,9 +35,9 @@ export default function PanelUpdateSection() {
   const check = useCallback(async () => {
     setChecking(true);
     try {
-      const msg = (await HttpUtil.get(
-        '/panel/api/server/panelUpdateCheck',
-      )) as ApiMsg<PanelUpdateInfo>;
+      const msg = (await HttpUtil.get('/panel/api/server/panelUpdateCheck', undefined, {
+        silent: true,
+      })) as ApiMsg<PanelUpdateInfo>;
       if (msg?.success && msg.obj) setInfo(msg.obj);
       else messageApi.error(msg?.msg || t('somethingWentWrong'));
     } catch {
@@ -61,9 +61,9 @@ export default function PanelUpdateSection() {
       onOk: async () => {
         setUpdating(true);
         try {
-          const msg = (await HttpUtil.post(
-            '/panel/api/server/panelUpdate',
-          )) as ApiMsg<PanelUpdateInfo>;
+          const msg = (await HttpUtil.post('/panel/api/server/panelUpdate', undefined, {
+            silent: true,
+          })) as ApiMsg<PanelUpdateInfo>;
           if (!msg?.success) {
             messageApi.error(msg?.msg || t('somethingWentWrong'));
             return;

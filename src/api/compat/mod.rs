@@ -38,6 +38,10 @@ pub(crate) fn ok(obj: Value) -> Json<Value> {
     Json(json!({ "success": true, "msg": "", "obj": obj }))
 }
 
+pub(crate) fn ok_msg(msg: impl Into<String>, obj: Value) -> Json<Value> {
+    Json(json!({ "success": true, "msg": msg.into(), "obj": obj }))
+}
+
 pub(crate) fn fail(msg: impl Into<String>) -> Json<Value> {
     Json(json!({ "success": false, "msg": msg.into(), "obj": null }))
 }
@@ -226,7 +230,7 @@ pub async fn login(
     }
     tracing::info!(username = ?user.username, %ip, "panel login succeeded");
 
-    let mut response = ok(Value::Null).into_response();
+    let mut response = ok_msg("登录成功", Value::Null).into_response();
     response.headers_mut().append(
         SET_COOKIE,
         HeaderValue::from_str(&auth::session_cookie(&token, ttl, state.cfg.secure_cookie))
@@ -254,7 +258,7 @@ pub async fn logout(
         }
         let _ = db::sessions::delete(&state.db, &hash).await;
     }
-    let mut response = ok(Value::Null).into_response();
+    let mut response = ok_msg("已退出登录", Value::Null).into_response();
     response.headers_mut().append(
         SET_COOKIE,
         HeaderValue::from_str(&auth::clear_cookie()).expect("cookie"),

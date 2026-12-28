@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 
 use super::{
     clients::{ensure_sub_id, ensure_wireguard_credentials, random_alnum, random_b64},
-    fail, form_bool, json_i64_list, ok, read_params,
+    fail, form_bool, json_i64_list, ok, ok_msg, read_params,
 };
 use crate::{
     db::{
@@ -265,7 +265,10 @@ pub async fn inbounds_import(
     if let Err(err) = service::apply(&state).await {
         return Ok(fail(format!("入站已保存，但应用 Xray 配置失败：{err}")));
     }
-    Ok(ok(json!({ "id": id })))
+    Ok(ok_msg(
+        format!("已导入入站「{}」", input.tag),
+        json!({ "id": id }),
+    ))
 }
 
 pub async fn inbound_add(State(state): State<AppState>, req: Request) -> AppResult<Json<Value>> {
@@ -296,7 +299,10 @@ pub async fn inbound_add(State(state): State<AppState>, req: Request) -> AppResu
         protocol = %input.protocol,
         "inbound created"
     );
-    Ok(ok(json!({ "id": id })))
+    Ok(ok_msg(
+        format!("已添加入站「{}」", input.tag),
+        json!({ "id": id }),
+    ))
 }
 
 pub async fn inbound_update(
@@ -340,7 +346,10 @@ pub async fn inbound_update(
         protocol = %input.protocol,
         "inbound updated"
     );
-    Ok(ok(json!({ "id": id })))
+    Ok(ok_msg(
+        format!("已更新入站「{}」", input.tag),
+        json!({ "id": id }),
+    ))
 }
 
 pub async fn inbound_delete(
@@ -353,7 +362,7 @@ pub async fn inbound_delete(
         return Ok(fail(format!("入站已删除，但应用 Xray 配置失败：{err}")));
     }
     tracing::info!(inbound_id = id, "inbound deleted");
-    Ok(ok(Value::Null))
+    Ok(ok_msg("已删除入站", Value::Null))
 }
 
 pub async fn inbound_set_enable(
@@ -371,7 +380,12 @@ pub async fn inbound_set_enable(
         return Ok(fail(format!("入站已更新，但应用 Xray 配置失败：{err}")));
     }
     tracing::info!(inbound_id = id, enable, "inbound toggled");
-    Ok(ok(Value::Null))
+    let msg = if enable {
+        "已启用入站"
+    } else {
+        "已禁用入站"
+    };
+    Ok(ok_msg(msg, Value::Null))
 }
 
 pub(super) fn inbound_view(inbound: &Inbound, members: &[&Client]) -> Value {
@@ -1057,7 +1071,7 @@ pub async fn inbound_fallbacks_put(
     if let Err(err) = service::apply(&state).await {
         return Ok(fail(format!("fallbacks 已保存，但应用配置失败：{err}")));
     }
-    Ok(ok(Value::Null))
+    Ok(ok_msg("已保存回落配置", Value::Null))
 }
 
 pub async fn inbound_reset_traffic(
@@ -1074,7 +1088,7 @@ pub async fn inbound_reset_traffic(
         db::clients::reset_traffic(&state.db, client.id).await?;
     }
     db::inbounds::reset_traffic(&state.db, id).await?;
-    Ok(ok(Value::Null))
+    Ok(ok_msg("已重置入站及关联客户端流量", Value::Null))
 }
 
 pub async fn inbound_del_all_clients(
@@ -1086,7 +1100,10 @@ pub async fn inbound_del_all_clients(
     if deleted > 0 {
         let _ = service::apply(&state).await;
     }
-    Ok(ok(json!({ "deleted": deleted })))
+    Ok(ok_msg(
+        format!("已删除 {deleted} 个客户端"),
+        json!({ "deleted": deleted }),
+    ))
 }
 
 pub async fn inbounds_bulk_del(
@@ -1105,7 +1122,10 @@ pub async fn inbounds_bulk_del(
     if deleted > 0 {
         let _ = service::apply(&state).await;
     }
-    Ok(ok(json!({ "deleted": deleted })))
+    Ok(ok_msg(
+        format!("已删除 {deleted} 个入站"),
+        json!({ "deleted": deleted }),
+    ))
 }
 
 pub async fn inbounds_reset_all_traffic(State(state): State<AppState>) -> AppResult<Json<Value>> {
@@ -1115,5 +1135,5 @@ pub async fn inbounds_reset_all_traffic(State(state): State<AppState>) -> AppRes
     for client in db::clients::list_all(&state.db).await? {
         db::clients::reset_traffic(&state.db, client.id).await?;
     }
-    Ok(ok(Value::Null))
+    Ok(ok_msg("已重置全部入站与客户端流量", Value::Null))
 }

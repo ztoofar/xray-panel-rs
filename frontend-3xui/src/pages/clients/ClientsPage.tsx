@@ -663,8 +663,8 @@ export default function ClientsPage() {
     setTogglingEmail(row.email);
     try {
       const msg = await setEnable(row, next);
-      if (!msg?.success) {
-        messageApi.error(msg?.msg || t('somethingWentWrong'));
+      if (msg && !msg.success && !msg.msg) {
+        messageApi.error(t('somethingWentWrong'));
       }
     } finally {
       setTogglingEmail(null);

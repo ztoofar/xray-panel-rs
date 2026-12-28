@@ -67,8 +67,10 @@ export default function VersionModal({ open, status, onClose, onBusy }: VersionM
         onClose();
         onBusy({ busy: true, tip: t('pages.index.dontRefresh') });
         try {
-          const msg = await HttpUtil.post(`/panel/api/server/installXray/${version}`);
-          if (msg?.success) messageApi.success(t('pages.index.xraySwitchVersionPopover'));
+          const msg = await HttpUtil.post(`/panel/api/server/installXray/${version}`, undefined, {
+            silent: true,
+          });
+          if (msg?.success) messageApi.success(msg.msg || t('pages.index.xraySwitchVersionPopover'));
           else messageApi.error(msg?.msg || t('somethingWentWrong'));
         } finally {
           onBusy({ busy: false });
@@ -93,8 +95,8 @@ export default function VersionModal({ open, status, onClose, onBusy }: VersionM
           ? `/panel/api/server/updateGeofile/${fileName}`
           : '/panel/api/server/updateGeofile';
         try {
-          const msg = await HttpUtil.post(url);
-          if (msg?.success) messageApi.success(t('pages.index.geofileUpdatePopover'));
+          const msg = await HttpUtil.post(url, undefined, { silent: true });
+          if (msg?.success) messageApi.success(msg.msg || t('pages.index.geofileUpdatePopover'));
           else messageApi.error(msg?.msg || t('somethingWentWrong'));
         } finally {
           onBusy({ busy: false });

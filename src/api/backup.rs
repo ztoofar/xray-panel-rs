@@ -82,7 +82,9 @@ pub async fn restore(
 
 pub async fn compat_import(State(state): State<AppState>, multipart: Multipart) -> Json<Value> {
     match restore_multipart(&state, multipart).await {
-        Ok(value) => Json(json!({ "success": true, "msg": "", "obj": value })),
+        Ok(value) => {
+            Json(json!({ "success": true, "msg": "数据库已恢复，面板即将重启", "obj": value }))
+        }
         Err(err) => Json(json!({ "success": false, "msg": err.to_string(), "obj": null })),
     }
 }

@@ -332,7 +332,10 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const bulkAddToGroupMut = useMutation({
     mutationFn: (body: { emails: string[]; group: string }) =>
-      HttpUtil.post('/panel/api/clients/groups/bulkAdd', body, JSON_HEADERS),
+      HttpUtil.post('/panel/api/clients/groups/bulkAdd', body, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      }),
     onSuccess: (msg) => {
       if (msg?.success) invalidateAll();
     },
@@ -340,7 +343,10 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const bulkRemoveFromGroupMut = useMutation({
     mutationFn: (body: { emails: string[] }) =>
-      HttpUtil.post('/panel/api/clients/groups/bulkRemove', body, JSON_HEADERS),
+      HttpUtil.post('/panel/api/clients/groups/bulkRemove', body, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      }),
     onSuccess: (msg) => {
       if (msg?.success) invalidateAll();
     },
@@ -359,7 +365,7 @@ export function useClients(options: UseClientsOptions = {}) {
       const url = keepTraffic
         ? `/panel/api/clients/del/${encodeURIComponent(email)}?keepTraffic=1`
         : `/panel/api/clients/del/${encodeURIComponent(email)}`;
-      return HttpUtil.post(url);
+      return HttpUtil.post(url, undefined, { silentSuccess: true });
     },
     onSuccess: (msg) => {
       if (msg?.success) invalidateAll();
@@ -371,7 +377,10 @@ export function useClients(options: UseClientsOptions = {}) {
       emails: string[];
       keepTraffic?: boolean;
     }): Promise<Msg<BulkDeleteResult>> => {
-      const raw = await HttpUtil.post('/panel/api/clients/bulkDel', payload, JSON_HEADERS);
+      const raw = await HttpUtil.post('/panel/api/clients/bulkDel', payload, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(raw, BulkDeleteResultSchema, 'clients/bulkDel');
     },
     onSuccess: (msg) => {
@@ -381,7 +390,10 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const bulkCreateMut = useMutation({
     mutationFn: async (payloads: unknown[]): Promise<Msg<BulkCreateResult>> => {
-      const raw = await HttpUtil.post('/panel/api/clients/bulkCreate', payloads, JSON_HEADERS);
+      const raw = await HttpUtil.post('/panel/api/clients/bulkCreate', payloads, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(raw, BulkCreateResultSchema, 'clients/bulkCreate');
     },
     onSuccess: (msg) => {
@@ -395,7 +407,10 @@ export function useClients(options: UseClientsOptions = {}) {
       addDays: number;
       addBytes: number;
     }): Promise<Msg<BulkAdjustResult>> => {
-      const raw = await HttpUtil.post('/panel/api/clients/bulkAdjust', payload, JSON_HEADERS);
+      const raw = await HttpUtil.post('/panel/api/clients/bulkAdjust', payload, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(raw, BulkAdjustResultSchema, 'clients/bulkAdjust');
     },
     onSuccess: (msg) => {
@@ -411,7 +426,10 @@ export function useClients(options: UseClientsOptions = {}) {
       const path = payload.enable
         ? '/panel/api/clients/bulkEnable'
         : '/panel/api/clients/bulkDisable';
-      const raw = await HttpUtil.post(path, { emails: payload.emails }, JSON_HEADERS);
+      const raw = await HttpUtil.post(path, { emails: payload.emails }, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(
         raw,
         BulkSetEnableResultSchema,
@@ -440,7 +458,10 @@ export function useClients(options: UseClientsOptions = {}) {
       emails: string[];
       inboundIds: number[];
     }): Promise<Msg<BulkAttachResult>> => {
-      const raw = await HttpUtil.post('/panel/api/clients/bulkAttach', payload, JSON_HEADERS);
+      const raw = await HttpUtil.post('/panel/api/clients/bulkAttach', payload, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(raw, BulkAttachResultSchema, 'clients/bulkAttach');
     },
     onSuccess: (msg) => {
@@ -465,7 +486,10 @@ export function useClients(options: UseClientsOptions = {}) {
       emails: string[];
       inboundIds: number[];
     }): Promise<Msg<BulkDetachResult>> => {
-      const raw = await HttpUtil.post('/panel/api/clients/bulkDetach', payload, JSON_HEADERS);
+      const raw = await HttpUtil.post('/panel/api/clients/bulkDetach', payload, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(raw, BulkDetachResultSchema, 'clients/bulkDetach');
     },
     onSuccess: (msg) => {
@@ -475,14 +499,17 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const resetTrafficMut = useMutation({
     mutationFn: (email: string) =>
-      HttpUtil.post(`/panel/api/clients/resetTraffic/${encodeURIComponent(email)}`),
+      HttpUtil.post(`/panel/api/clients/resetTraffic/${encodeURIComponent(email)}`, undefined, {
+        silentSuccess: true,
+      }),
     onSuccess: (msg) => {
       if (msg?.success) invalidateAll();
     },
   });
 
   const resetAllTrafficsMut = useMutation({
-    mutationFn: () => HttpUtil.post('/panel/api/clients/resetAllTraffics'),
+    mutationFn: () =>
+      HttpUtil.post('/panel/api/clients/resetAllTraffics', undefined, { silentSuccess: true }),
     onSuccess: (msg) => {
       if (msg?.success) invalidateAll();
     },
@@ -490,7 +517,9 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const delDepletedMut = useMutation({
     mutationFn: async () => {
-      const raw = await HttpUtil.post('/panel/api/clients/delDepleted');
+      const raw = await HttpUtil.post('/panel/api/clients/delDepleted', undefined, {
+        silentSuccess: true,
+      });
       return parseMsg(raw, DelDepletedResultSchema, 'clients/delDepleted');
     },
     onSuccess: (msg) => {
@@ -500,7 +529,9 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const delOrphansMut = useMutation({
     mutationFn: async () => {
-      const raw = await HttpUtil.post('/panel/api/clients/delOrphans');
+      const raw = await HttpUtil.post('/panel/api/clients/delOrphans', undefined, {
+        silentSuccess: true,
+      });
       return parseMsg(raw, DelDepletedResultSchema, 'clients/delOrphans');
     },
     onSuccess: (msg) => {
@@ -510,7 +541,10 @@ export function useClients(options: UseClientsOptions = {}) {
 
   const importClientsMut = useMutation({
     mutationFn: async (data: string): Promise<Msg<BulkCreateResult>> => {
-      const raw = await HttpUtil.post('/panel/api/clients/import', { data }, JSON_HEADERS);
+      const raw = await HttpUtil.post('/panel/api/clients/import', { data }, {
+        ...JSON_HEADERS,
+        silentSuccess: true,
+      });
       return parseMsg(raw, BulkCreateResultSchema, 'clients/import');
     },
     onSuccess: (msg) => {

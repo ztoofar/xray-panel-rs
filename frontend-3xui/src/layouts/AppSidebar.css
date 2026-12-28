@@ -16,6 +16,19 @@
   box-shadow: 0 0 32px rgba(0, 0, 0, 0.22);
 }
 
+.sider-nav,
+.sider-utility {
+  padding: 6px 8px;
+}
+
+.sider-nav .ant-menu-item,
+.sider-nav .ant-menu-submenu-title,
+.sider-utility .ant-menu-item {
+  border-radius: 8px;
+  margin-inline: 0 !important;
+  width: 100% !important;
+}
+
 .sider-nav .ant-menu-item .anticon,
 .sider-nav .ant-menu-submenu-title .anticon,
 .sider-utility .ant-menu-item .anticon {
@@ -70,8 +83,9 @@
 .brand-actions .sidebar-docs,
 .brand-actions .sidebar-donate,
 .brand-actions .sidebar-theme-cycle {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
 }
 
 .sidebar-donate {
@@ -316,12 +330,12 @@
 
 body.dark .ant-drawer-content,
 body.dark .ant-drawer-body {
-  background-color: #071019;
+  background-color: #0e0e11;
 }
 
 html[data-theme='ultra-dark'] body.dark .ant-drawer-content,
 html[data-theme='ultra-dark'] body.dark .ant-drawer-body {
-  background-color: #02050b;
+  background-color: #050507;
 }
 
 body.dark .ant-drawer-body .drawer-menu,
@@ -335,8 +349,9 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
 .sider-nav .ant-menu-item-selected,
 .sider-utility .ant-menu-item-selected,
 .drawer-menu .ant-menu-item-selected {
-  background-color: color-mix(in srgb, var(--ant-color-primary) 20%, transparent) !important;
+  background-color: color-mix(in srgb, var(--ant-color-primary) 13%, transparent) !important;
   color: var(--ant-color-primary) !important;
+  font-weight: 600;
 }
 
 .sider-nav .ant-menu-item-active:not(.ant-menu-item-selected),
@@ -345,6 +360,6 @@ body.dark .ant-drawer-body .drawer-menu .ant-menu-item-group-list {
 .sider-nav .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover,
 .sider-utility .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover,
 .drawer-menu .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover {
-  background-color: color-mix(in srgb, var(--ant-color-primary) 10%, transparent) !important;
-  color: var(--ant-color-primary) !important;
+  background-color: color-mix(in srgb, var(--ant-color-text) 6%, transparent) !important;
+  color: var(--ant-color-text) !important;
 }

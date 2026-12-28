@@ -455,7 +455,7 @@ export default function InboundsPage() {
             const msg = await HttpUtil.post(
               '/panel/api/inbounds/bulkDel',
               { ids },
-              { headers: { 'Content-Type': 'application/json' } },
+              { headers: { 'Content-Type': 'application/json' }, silent: true },
             );
             const obj = (msg?.obj ?? {}) as {
               deleted?: number;

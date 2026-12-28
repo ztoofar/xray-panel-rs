@@ -65,15 +65,19 @@ export default function IndexPage() {
   }, []);
 
   const stopXray = useCallback(async () => {
-    const res = await HttpUtil.post('/panel/api/server/stopXrayService');
-    if (res?.success) messageApi.success(t('pages.index.stopXraySuccess'));
+    const res = await HttpUtil.post('/panel/api/server/stopXrayService', undefined, {
+      silent: true,
+    });
+    if (res?.success) messageApi.success(res.msg || t('pages.index.stopXraySuccess'));
     else messageApi.error(res?.msg || t('somethingWentWrong'));
     await refresh();
   }, [refresh, messageApi, t]);
 
   const restartXray = useCallback(async () => {
-    const res = await HttpUtil.post('/panel/api/server/restartXrayService');
-    if (res?.success) messageApi.success(t('pages.index.restartXraySuccess'));
+    const res = await HttpUtil.post('/panel/api/server/restartXrayService', undefined, {
+      silent: true,
+    });
+    if (res?.success) messageApi.success(res.msg || t('pages.index.restartXraySuccess'));
     else messageApi.error(res?.msg || t('somethingWentWrong'));
     await refresh();
   }, [refresh, messageApi, t]);
