@@ -3,8 +3,7 @@ import type { ReactNode } from 'react';
 import { theme as antdTheme } from 'antd';
 import type { ThemeConfig } from 'antd';
 
-// v2: the panel now ships a dark sci-fi theme by default. The new key applies
-// it once on upgrade without ignoring later theme toggles.
+// Theme persistence keys
 const STORAGE_DARK = 'dark-mode-v2';
 const STORAGE_ULTRA = 'isUltraDarkThemeEnabled';
 
@@ -17,9 +16,9 @@ function readBool(key: string, fallback: boolean): boolean {
 function applyDom(isDark: boolean, isUltra: boolean) {
   document.body.classList.remove('dark', 'light');
   document.body.classList.add(isDark ? 'dark' : 'light');
-  // Native scrollbars read color-scheme, not the body class.
+  // Native scrollbars and form controls follow color-scheme.
   document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
-  if (isUltra) {
+  if (isDark && isUltra) {
     document.documentElement.setAttribute('data-theme', 'ultra-dark');
   } else {
     document.documentElement.removeAttribute('data-theme');
@@ -31,166 +30,218 @@ function applyDom(isDark: boolean, isUltra: boolean) {
   }
 }
 
-// module load so the document is in the right theme before React mounts.
+// Apply theme before React mounts to prevent flash of unstyled content.
 const initialDark = readBool(STORAGE_DARK, true);
 const initialUltra = readBool(STORAGE_ULTRA, false);
 applyDom(initialDark, initialUltra);
 
 const FONT_FAMILY =
-  'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 const FONT_FAMILY_CODE =
   '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
 
-const LIGHT_TOKENS = {
-  colorBgBase: '#ffffff',
-  colorBgLayout: '#f7f8fa',
-  colorBgContainer: '#ffffff',
-  colorBgElevated: '#ffffff',
-  colorText: '#0f172a',
-  colorTextSecondary: '#475569',
-  colorBorder: '#e2e8f0',
-  colorBorderSecondary: '#eef2f6',
+const SHARED_GEOMETRY_TOKENS = {
   fontFamily: FONT_FAMILY,
   fontFamilyCode: FONT_FAMILY_CODE,
+  fontSize: 14,
+  borderRadius: 8,
+  borderRadiusLG: 12,
+  borderRadiusSM: 6,
+  borderRadiusXS: 4,
+  controlHeight: 36,
+  controlHeightLG: 42,
+  controlHeightSM: 28,
+  motionDurationFast: '0.12s',
+  motionDurationMid: '0.18s',
+  motionDurationSlow: '0.24s',
 };
+
+// Light: Crisp Neutral Daylight (Slate + Indigo, WCAG 2.2 AA compliant)
+const LIGHT_TOKENS = {
+  colorBgBase: '#f8fafc',
+  colorBgLayout: '#f8fafc',
+  colorBgContainer: '#ffffff',
+  colorBgElevated: '#ffffff',
+  colorBgSpotlight: '#0f172a',
+  colorText: '#0f172a',
+  colorTextSecondary: '#475569',
+  colorTextTertiary: '#64748b',
+  colorTextQuaternary: '#94a3b8',
+  colorTextDescription: '#475569',
+  colorTextPlaceholder: '#94a3b8',
+  colorBorder: '#e2e8f0',
+  colorBorderSecondary: '#f1f5f9',
+  colorSplit: '#e2e8f0',
+  colorFillAlter: '#f8fafc',
+  colorFillSecondary: '#f1f5f9',
+  colorFillTertiary: '#f8fafc',
+  colorPrimary: '#4f46e5',
+  colorPrimaryHover: '#4338ca',
+  colorPrimaryActive: '#3730a3',
+  colorInfo: '#2563eb',
+  colorSuccess: '#059669',
+  colorSuccessText: '#047857',
+  colorWarning: '#d97706',
+  colorError: '#dc2626',
+  colorErrorText: '#b91c1c',
+  colorLink: '#4f46e5',
+  colorLinkHover: '#4338ca',
+};
+
+// Dark: Modern Neutral Carbon (Zinc + Indigo)
 const DARK_TOKENS = {
   colorBgBase: '#09090b',
   colorBgLayout: '#09090b',
   colorBgContainer: '#111114',
-  colorBgElevated: '#18181c',
+  colorBgElevated: '#18181b',
+  colorBgSpotlight: '#27272a',
   colorText: '#f4f4f5',
   colorTextSecondary: '#a1a1aa',
   colorTextTertiary: '#71717a',
-  colorBorder: '#27272a',
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.08)',
-  fontFamily: FONT_FAMILY,
-  fontFamilyCode: FONT_FAMILY_CODE,
+  colorTextQuaternary: '#52525b',
+  colorTextDescription: '#a1a1aa',
+  colorTextPlaceholder: '#71717a',
+  colorBorder: 'rgba(255, 255, 255, 0.10)',
+  colorBorderSecondary: 'rgba(255, 255, 255, 0.06)',
+  colorSplit: 'rgba(255, 255, 255, 0.08)',
+  colorFillAlter: 'rgba(255, 255, 255, 0.03)',
+  colorFillSecondary: 'rgba(255, 255, 255, 0.06)',
+  colorFillTertiary: 'rgba(255, 255, 255, 0.04)',
+  colorPrimary: '#6366f1',
+  colorPrimaryHover: '#818cf8',
+  colorPrimaryActive: '#4f46e5',
+  colorInfo: '#3b82f6',
+  colorSuccess: '#10b981',
+  colorWarning: '#f59e0b',
+  colorError: '#f43f5e',
+  colorLink: '#818cf8',
+  colorLinkHover: '#a5b4fc',
 };
+
+// Ultra-Dark: True OLED Black
 const ULTRA_DARK_TOKENS = {
+  ...DARK_TOKENS,
   colorBgBase: '#000000',
   colorBgLayout: '#000000',
   colorBgContainer: '#09090b',
   colorBgElevated: '#121215',
-  colorText: '#fafafa',
-  colorTextSecondary: '#a1a1aa',
-  colorTextTertiary: '#71717a',
-  colorBorder: '#1f1f23',
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.07)',
-  fontFamily: FONT_FAMILY,
-  fontFamilyCode: FONT_FAMILY_CODE,
+  colorBorder: 'rgba(255, 255, 255, 0.09)',
+  colorBorderSecondary: 'rgba(255, 255, 255, 0.05)',
 };
+
 const LIGHT_LAYOUT_TOKENS = {
-  bodyBg: '#f7f8fa',
+  bodyBg: '#f8fafc',
   headerBg: '#ffffff',
   headerColor: '#0f172a',
-  footerBg: '#f7f8fa',
+  footerBg: '#f8fafc',
   siderBg: '#ffffff',
   triggerBg: '#f1f5f9',
   triggerColor: '#0f172a',
 };
+
 const DARK_LAYOUT_TOKENS = {
   bodyBg: '#09090b',
-  headerBg: '#0e0e11',
+  headerBg: '#0c0c0f',
   headerColor: '#f4f4f5',
   footerBg: '#09090b',
-  siderBg: '#0e0e11',
-  triggerBg: '#18181c',
+  siderBg: '#0c0c0f',
+  triggerBg: '#18181b',
   triggerColor: '#f4f4f5',
 };
+
 const ULTRA_DARK_LAYOUT_TOKENS = {
   bodyBg: '#000000',
   headerBg: '#050507',
-  headerColor: '#fafafa',
+  headerColor: '#f4f4f5',
   footerBg: '#000000',
   siderBg: '#050507',
   triggerBg: '#121215',
-  triggerColor: '#fafafa',
+  triggerColor: '#f4f4f5',
 };
+
 const LIGHT_MENU_TOKENS = {
   itemBg: 'transparent',
-  itemHoverBg: 'rgba(15, 23, 42, 0.04)',
-  itemSelectedBg: 'rgba(37, 99, 235, 0.08)',
-  itemSelectedColor: '#2563eb',
+  subMenuItemBg: 'transparent',
+  itemColor: '#475569',
+  itemHoverBg: '#f1f5f9',
+  itemHoverColor: '#0f172a',
+  itemSelectedBg: 'rgba(79, 70, 229, 0.09)',
+  itemSelectedColor: '#4f46e5',
   itemBorderRadius: 8,
+  itemHeight: 38,
 };
+
 const DARK_MENU_TOKENS = {
   darkItemBg: 'transparent',
   darkSubMenuItemBg: 'transparent',
-  darkPopupBg: '#18181c',
+  darkPopupBg: '#18181b',
   darkItemColor: '#a1a1aa',
-  darkItemHoverBg: 'rgba(255, 255, 255, 0.05)',
+  darkItemHoverBg: 'rgba(255, 255, 255, 0.06)',
   darkItemHoverColor: '#f4f4f5',
-  darkItemSelectedBg: 'rgba(59, 130, 246, 0.14)',
-  darkItemSelectedColor: '#60a5fa',
+  darkItemSelectedBg: 'rgba(99, 102, 241, 0.16)',
+  darkItemSelectedColor: '#a5b4fc',
   itemBorderRadius: 8,
-};
-const ULTRA_DARK_MENU_TOKENS = {
-  darkItemBg: 'transparent',
-  darkSubMenuItemBg: 'transparent',
-  darkPopupBg: '#121215',
-  darkItemColor: '#a1a1aa',
-  darkItemHoverBg: 'rgba(255, 255, 255, 0.05)',
-  darkItemHoverColor: '#fafafa',
-  darkItemSelectedBg: 'rgba(59, 130, 246, 0.16)',
-  darkItemSelectedColor: '#60a5fa',
-  itemBorderRadius: 8,
-};
-const LIGHT_CARD_TOKENS = {
-  colorBorderSecondary: '#e2e8f0',
-};
-const DARK_CARD_TOKENS = {
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.08)',
-};
-const ULTRA_DARK_CARD_TOKENS = {
-  colorBorderSecondary: 'rgba(255, 255, 255, 0.07)',
-};
-const STATISTIC_TOKENS = {
-  contentFontSize: 20,
-  titleFontSize: 12,
-};
-const LIGHT_CONTRAST_TOKENS = {
-  colorTextDescription: '#64748b',
-  colorTextTertiary: '#64748b',
-  colorTextPlaceholder: '#94a3b8',
-  colorError: '#dc2626',
-  colorErrorText: '#dc2626',
-  colorSuccessText: '#15803d',
-};
-// Modern infrastructure console palette: crisp cobalt on light, refined blue on dark.
-const LIGHT_ACCENT_TOKENS = {
-  colorPrimary: '#2563eb',
-  colorPrimaryHover: '#1d4ed8',
-  colorPrimaryActive: '#1e40af',
-  colorInfo: '#0284c7',
-  colorSuccess: '#16a34a',
-  colorWarning: '#d97706',
-  colorError: '#dc2626',
-  borderRadius: 8,
-  borderRadiusLG: 12,
-  borderRadiusSM: 6,
-};
-const DARK_ACCENT_TOKENS = {
-  colorPrimary: '#3b82f6',
-  colorPrimaryHover: '#60a5fa',
-  colorPrimaryActive: '#2563eb',
-  colorInfo: '#38bdf8',
-  colorSuccess: '#10b981',
-  colorWarning: '#f59e0b',
-  colorError: '#ef4444',
-  borderRadius: 8,
-  borderRadiusLG: 12,
-  borderRadiusSM: 6,
+  itemHeight: 38,
 };
 
-// hashed:false drops the `:where(.css-<hash>)` wrapper antd puts around every
-// rule. It costs nothing in specificity — `:where()` contributes zero, so the
-// panel's own `.ant-*` overrides still win — and it removes roughly 5,700
-// wrappers, 16% of the generated stylesheet, from what the browser has to parse.
-//
-// cssVar.key pins the CSS-variable scope. Every panel page mounts its own
-// ConfigProvider (there is no root one), and without a fixed key each mints a
-// fresh useId-derived scope, so navigating re-serialises and re-injects the whole
-// token block under a new class instead of reusing the one already in the head.
+const ULTRA_DARK_MENU_TOKENS = {
+  ...DARK_MENU_TOKENS,
+  darkPopupBg: '#121215',
+  darkItemSelectedBg: 'rgba(99, 102, 241, 0.18)',
+};
+
+const LIGHT_CARD_TOKENS = {
+  colorBorderSecondary: '#e2e8f0',
+  headerFontSize: 15,
+};
+
+const DARK_CARD_TOKENS = {
+  colorBorderSecondary: 'rgba(255, 255, 255, 0.08)',
+  headerFontSize: 15,
+};
+
+const ULTRA_DARK_CARD_TOKENS = {
+  colorBorderSecondary: 'rgba(255, 255, 255, 0.07)',
+  headerFontSize: 15,
+};
+
+const LIGHT_TABLE_TOKENS = {
+  headerBg: '#f8fafc',
+  headerColor: '#475569',
+  headerSplitColor: 'transparent',
+  borderColor: '#f1f5f9',
+  rowHoverBg: '#f8fafc',
+  rowSelectedBg: 'rgba(79, 70, 229, 0.06)',
+  rowSelectedHoverBg: 'rgba(79, 70, 229, 0.10)',
+  cellPaddingBlock: 12,
+  cellPaddingInline: 16,
+};
+
+const DARK_TABLE_TOKENS = {
+  headerBg: 'rgba(255, 255, 255, 0.025)',
+  headerColor: '#a1a1aa',
+  headerSplitColor: 'transparent',
+  borderColor: 'rgba(255, 255, 255, 0.06)',
+  rowHoverBg: 'rgba(255, 255, 255, 0.03)',
+  rowSelectedBg: 'rgba(99, 102, 241, 0.12)',
+  rowSelectedHoverBg: 'rgba(99, 102, 241, 0.18)',
+  cellPaddingBlock: 12,
+  cellPaddingInline: 16,
+};
+
+const STATISTIC_TOKENS = {
+  contentFontSize: 22,
+  titleFontSize: 12,
+};
+
+const BUTTON_TOKENS = {
+  fontWeight: 500,
+  primaryShadow: '0 1px 2px rgba(0, 0, 0, 0.12)',
+  defaultShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
+};
+
+// Keep hashed:false & stable cssVar.key so per-page ConfigProvider instances
+// reuse the same CSS variable block without re-injecting stylesheets.
 const SHARED_STYLE_CONFIG = {
   hashed: false,
   cssVar: { key: 'xui' },
@@ -201,12 +252,14 @@ export function buildAntdThemeConfig(isDark: boolean, isUltra: boolean): ThemeCo
     return {
       ...SHARED_STYLE_CONFIG,
       algorithm: antdTheme.defaultAlgorithm,
-      token: { ...LIGHT_TOKENS, ...LIGHT_ACCENT_TOKENS, ...LIGHT_CONTRAST_TOKENS },
+      token: { ...SHARED_GEOMETRY_TOKENS, ...LIGHT_TOKENS },
       components: {
         Layout: LIGHT_LAYOUT_TOKENS,
         Menu: LIGHT_MENU_TOKENS,
         Card: LIGHT_CARD_TOKENS,
+        Table: LIGHT_TABLE_TOKENS,
         Statistic: STATISTIC_TOKENS,
+        Button: BUTTON_TOKENS,
       },
     };
   }
@@ -214,14 +267,16 @@ export function buildAntdThemeConfig(isDark: boolean, isUltra: boolean): ThemeCo
     ...SHARED_STYLE_CONFIG,
     algorithm: antdTheme.darkAlgorithm,
     token: {
+      ...SHARED_GEOMETRY_TOKENS,
       ...(isUltra ? ULTRA_DARK_TOKENS : DARK_TOKENS),
-      ...DARK_ACCENT_TOKENS,
     },
     components: {
       Layout: isUltra ? ULTRA_DARK_LAYOUT_TOKENS : DARK_LAYOUT_TOKENS,
       Menu: isUltra ? ULTRA_DARK_MENU_TOKENS : DARK_MENU_TOKENS,
       Card: isUltra ? ULTRA_DARK_CARD_TOKENS : DARK_CARD_TOKENS,
+      Table: DARK_TABLE_TOKENS,
       Statistic: STATISTIC_TOKENS,
+      Button: BUTTON_TOKENS,
     },
   };
 }

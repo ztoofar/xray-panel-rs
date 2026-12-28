@@ -24,20 +24,22 @@ const SETTINGS_HTML: &str = r#"<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>面板设置</title>
 <style>
-body{margin:0;background:#09090b;color:#f4f4f5;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-.wrap{max-width:720px;margin:0 auto;padding:32px 20px}
+:root{color-scheme:dark light;--bg:#09090b;--surface:#111114;--elev:#18181b;--text:#f4f4f5;--muted:#a1a1aa;--border:rgba(255,255,255,0.09);--border-strong:rgba(255,255,255,0.18);--accent:#6366f1;--accent-hover:#818cf8;--ring:rgba(99,102,241,0.32)}
+@media (prefers-color-scheme:light){:root{--bg:#f8fafc;--surface:#ffffff;--elev:#ffffff;--text:#0f172a;--muted:#475569;--border:#e2e8f0;--border-strong:#cbd5e1;--accent:#4f46e5;--accent-hover:#4338ca;--ring:rgba(79,70,229,0.22)}}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+.wrap{max-width:720px;margin:0 auto;padding:36px 20px}
 .bar{display:flex;gap:10px;align-items:center;margin-bottom:24px;flex-wrap:wrap}
-.bar strong{font-size:20px;font-weight:600;letter-spacing:-0.02em}.bar .spacer{flex:1}
-a,button{background:#18181c;color:#f4f4f5;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s}
-button.primary{background:#3b82f6;border-color:#3b82f6;color:#fff}button:hover,a:hover{border-color:rgba(255,255,255,0.22);background:#202026}button.primary:hover{background:#2563eb;border-color:#2563eb}
-.card{background:#111114;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,0.32)}
-.card h3{margin:0 0 14px;font-size:15px;font-weight:600;color:#f4f4f5}
-label{display:block;color:#a1a1aa;font-size:12px;font-weight:500;margin:12px 0 6px}
-input[type=text],input[type=password],input[type=file]{width:100%;box-sizing:border-box;background:#0d0d10;color:#f4f4f5;border:1px solid rgba(255,255,255,0.1);border-radius:8px;padding:9px 12px;font-size:13px;outline:none}
-input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,0.25)}
+.bar strong{font-size:20px;font-weight:650;letter-spacing:-0.02em}.bar .spacer{flex:1}
+a,button{background:var(--elev);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:500;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s,box-shadow .15s}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}button:hover,a:hover{border-color:var(--border-strong)}button.primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,0.08)}
+.card h3{margin:0 0 14px;font-size:15px;font-weight:600;color:var(--text);letter-spacing:-0.01em}
+label{display:block;color:var(--muted);font-size:12.5px;font-weight:500;margin:12px 0 6px}
+input[type=text],input[type=password],input[type=file]{width:100%;box-sizing:border-box;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font-size:13.5px;outline:none;transition:border-color .15s,box-shadow .15s}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
 .row{display:flex;gap:12px;flex-wrap:wrap}.row>*{flex:1;min-width:180px}
-#msg{min-height:20px;font-size:13px;margin:0 0 16px;padding:0;border-radius:8px}#msg.ok{padding:10px 14px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#34d399}#msg.err{padding:10px 14px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.3);color:#f87171}
-.note{color:#a1a1aa;font-size:12.5px;line-height:1.6}
+#msg{min-height:20px;font-size:13px;margin:0 0 16px;padding:0;border-radius:8px}#msg.ok{padding:10px 14px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);color:#10b981}#msg.err{padding:10px 14px;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.3);color:#f43f5e}
+.note{color:var(--muted);font-size:12.5px;line-height:1.6}
 </style></head><body><div class="wrap">
 <div class="bar"><strong>面板设置</strong><span class="spacer"></span><a href="__BASE__/panel/inbounds">返回面板</a><button id="logout">退出登录</button></div>
 <div id="msg"></div>

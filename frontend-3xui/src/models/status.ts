@@ -3,8 +3,8 @@ import type { StatusInput as ParsedStatusInput } from '@/schemas/status';
 
 export const USAGE_WARN_PERCENT = 80;
 export const USAGE_CRIT_PERCENT = 90;
-export const USAGE_WARN_COLOR = '#faad14';
-export const USAGE_CRIT_COLOR = '#ff4d4f';
+export const USAGE_WARN_COLOR = '#f59e0b';
+export const USAGE_CRIT_COLOR = '#f43f5e';
 
 export class CurTotal {
   current: number;
@@ -22,16 +22,16 @@ export class CurTotal {
 
   get color(): string {
     const p = this.percent;
-    if (p < USAGE_WARN_PERCENT) return '#0ea5e9';
+    if (p < USAGE_WARN_PERCENT) return '#6366f1';
     if (p < USAGE_CRIT_PERCENT) return USAGE_WARN_COLOR;
     return USAGE_CRIT_COLOR;
   }
 }
 
 const XRAY_STATE_COLORS: Record<string, string> = {
-  running: 'green',
-  stop: 'orange',
-  error: 'red',
+  running: '#10b981',
+  stop: '#f59e0b',
+  error: '#f43f5e',
 };
 
 export interface NetIO {
