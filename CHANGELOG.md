@@ -2,6 +2,14 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.71] - 2026-12-28
+
+### Fixed
+- 修复 Xray 配置与面板设置页顶部操作栏因水平 `gap` 导致提示条被挤到下一行、顶部留白过多的问题，并收紧顶部操作栏卡片与页面顶部内边距。
+
+### Changed
+- CI 工作流取消 `main` 分支 push 自动构建，改为仅在 Pull Request 与手动触发（`workflow_dispatch`）时运行。
+
 ## [0.2.70] - 2026-12-28
 
 ### Changed

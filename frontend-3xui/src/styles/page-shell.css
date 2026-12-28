@@ -66,7 +66,7 @@
   width: 100%;
   max-width: 1520px;
   margin: 0 auto;
-  padding: 28px 32px;
+  padding: 18px 24px 24px;
 }
 
 @media (max-width: 1024px) {
@@ -137,23 +137,34 @@
   background-color: var(--ui-border-subtle) !important;
 }
 
+.settings-page .ant-card:has(.header-row) > .ant-card-body,
+.xray-page .ant-card:has(.header-row) > .ant-card-body {
+  padding: 12px 18px;
+}
+
 .settings-page .header-row,
 .xray-page .header-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  row-gap: 8px;
 }
 
 .settings-page .header-actions,
 .xray-page .header-actions {
-  padding: 4px 0;
+  padding: 0;
 }
 
 .settings-page .header-info,
 .xray-page .header-info {
   display: flex;
   justify-content: flex-end;
+}
+
+.settings-page .header-info .ant-alert,
+.xray-page .header-info .ant-alert {
+  padding: 5px 12px;
+  font-size: 13px;
 }
 
 .icons-only .ant-tabs-nav {
