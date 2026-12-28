@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Col,
-  ConfigProvider,
   FloatButton,
   Layout,
   Modal,
@@ -22,7 +21,6 @@ import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useAllSettings } from '@/api/queries/useAllSettings';
 import { AllSettingSchema } from '@/schemas/setting';
-import AppSidebar from '@/layouts/AppSidebar';
 import GeneralTab from './GeneralTab';
 import SecurityTab from './SecurityTab';
 import AdvancedTabs from './AdvancedTabs';
@@ -59,7 +57,7 @@ function scrollTarget() {
 
 export default function SettingsPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const { isDark, isUltra } = useTheme();
   const { isMobile } = useMediaQuery();
   const [modal, modalContextHolder] = Modal.useModal();
   const [messageApi, messageContextHolder] = message.useMessage();
@@ -193,12 +191,10 @@ export default function SettingsPage() {
   }, [activeSlug, allSetting, updateSetting]);
 
   return (
-    <ConfigProvider theme={antdThemeConfig}>
+    <>
       {messageContextHolder}
       {modalContextHolder}
       <Layout className={pageClass}>
-        <AppSidebar />
-
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
@@ -263,6 +259,6 @@ export default function SettingsPage() {
           </Layout.Content>
         </Layout>
       </Layout>
-    </ConfigProvider>
+    </>
   );
 }

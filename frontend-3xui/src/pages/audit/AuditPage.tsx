@@ -5,7 +5,6 @@ import {
   Alert,
   Button,
   Card,
-  ConfigProvider,
   Empty,
   Form,
   Input,
@@ -37,7 +36,6 @@ import {
   TeamOutlined,
 } from '@ant-design/icons';
 
-import AppSidebar from '@/layouts/AppSidebar';
 import { withBasePath } from '@/api/http-init';
 import { useTheme } from '@/hooks/useTheme';
 import { setMessageInstance } from '@/utils/messageBus';
@@ -110,7 +108,7 @@ function renderClientIpList(
 
 export default function AuditPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const { isDark, isUltra } = useTheme();
   const [messageApi, messageContextHolder] = message.useMessage();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -499,13 +497,12 @@ export default function AuditPage() {
     activeClients: 0,
   };
   const sniffingDisabled = settings?.sniffingDisabledInbounds ?? [];
-  const pageClass = isDark ? (isUltra ? 'ultra-dark' : 'dark') : '';
+  const pageClass = `audit-page ${isDark ? 'is-dark' : ''} ${isUltra ? 'is-ultra' : ''}`.trim();
 
   return (
-    <ConfigProvider theme={antdThemeConfig}>
+    <>
       {messageContextHolder}
       <Layout className={pageClass}>
-        <AppSidebar />
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <div className="audit-page">
@@ -836,6 +833,6 @@ export default function AuditPage() {
           </Layout.Content>
         </Layout>
       </Layout>
-    </ConfigProvider>
+    </>
   );
 }

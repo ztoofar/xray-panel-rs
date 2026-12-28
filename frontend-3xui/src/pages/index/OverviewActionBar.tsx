@@ -1,15 +1,19 @@
 import { Fragment } from 'react';
 import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import { Button, Tag, Tooltip } from 'antd';
 import {
   BarsOutlined,
+  CloudDownloadOutlined,
   CloudServerOutlined,
   ControlOutlined,
   PoweroffOutlined,
   ReloadOutlined,
 } from '@ant-design/icons';
 
+import { HttpUtil } from '@/utils';
 import { formatPanelVersion } from '@/lib/panel-version';
 import type { Status } from '@/models/status';
 
@@ -51,6 +55,19 @@ export default function OverviewActionBar({
   onOpenVersionSwitch,
 }: OverviewActionBarProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { data: updateInfo } = useQuery({
+    queryKey: ['panel-update-check'],
+    queryFn: async () => {
+      const msg = (await HttpUtil.get('/panel/api/server/panelUpdateCheck', undefined, {
+        silent: true,
+      })) as { success?: boolean; obj?: { updateAvailable?: boolean; latest?: string } };
+      return msg?.success ? msg.obj ?? null : null;
+    },
+    staleTime: 30 * 60 * 1000,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   const stateText = t(XRAY_STATE_KEYS[status.xray.state] ?? 'pages.index.xrayStatusUnknown');
   const hasVersion = !!status.xray.version && status.xray.version !== 'Unknown';
   const size = isMobile ? ('small' as const) : ('middle' as const);
@@ -124,6 +141,19 @@ export default function OverviewActionBar({
       ) : null}
 
       <span className="ov-panel-version ov-mono">{formatPanelVersion(panelVersion)}</span>
+
+      {updateInfo?.updateAvailable && updateInfo.latest && (
+        <Tooltip title={t('pages.settings.panelUpdate')}>
+          <Tag
+            color="cyan"
+            icon={<CloudDownloadOutlined aria-hidden />}
+            className="ov-update-tag"
+            onClick={() => navigate('/settings#general')}
+          >
+            {`v${updateInfo.latest.replace(/^v/i, '')}`}
+          </Tag>
+        </Tooltip>
+      )}
 
       <div className="ov-bar-actions">
         {actionGroups.map((group, groupIndex) => (

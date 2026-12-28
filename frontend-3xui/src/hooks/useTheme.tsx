@@ -1,22 +1,57 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 import { theme as antdTheme } from 'antd';
 import type { ThemeConfig } from 'antd';
 
-// Theme persistence keys
+export type ThemeMode = 'system' | 'light' | 'dark' | 'ultra';
+
+const STORAGE_MODE = 'lumen-theme-mode';
 const STORAGE_DARK = 'dark-mode-v2';
 const STORAGE_ULTRA = 'isUltraDarkThemeEnabled';
 
-function readBool(key: string, fallback: boolean): boolean {
-  const raw = localStorage.getItem(key);
-  if (raw === null) return fallback;
-  return raw === 'true';
+function readSystemPrefersDark(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return true;
+  }
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function readInitialMode(): ThemeMode {
+  try {
+    const saved = localStorage.getItem(STORAGE_MODE);
+    if (saved === 'system' || saved === 'light' || saved === 'dark' || saved === 'ultra') {
+      return saved;
+    }
+    const legacyDark = localStorage.getItem(STORAGE_DARK);
+    const legacyUltra = localStorage.getItem(STORAGE_ULTRA);
+    if (legacyDark !== null) {
+      if (legacyDark === 'true') {
+        return legacyUltra === 'true' ? 'ultra' : 'dark';
+      }
+      return 'light';
+    }
+  } catch {}
+  return 'system';
+}
+
+function resolveEffective(mode: ThemeMode, systemDark: boolean): { isDark: boolean; isUltra: boolean } {
+  if (mode === 'system') return { isDark: systemDark, isUltra: false };
+  if (mode === 'light') return { isDark: false, isUltra: false };
+  if (mode === 'ultra') return { isDark: true, isUltra: true };
+  return { isDark: true, isUltra: false };
 }
 
 function applyDom(isDark: boolean, isUltra: boolean) {
   document.body.classList.remove('dark', 'light');
   document.body.classList.add(isDark ? 'dark' : 'light');
-  // Native scrollbars and form controls follow color-scheme.
   document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
   if (isDark && isUltra) {
     document.documentElement.setAttribute('data-theme', 'ultra-dark');
@@ -31,9 +66,10 @@ function applyDom(isDark: boolean, isUltra: boolean) {
 }
 
 // Apply theme before React mounts to prevent flash of unstyled content.
-const initialDark = readBool(STORAGE_DARK, true);
-const initialUltra = readBool(STORAGE_ULTRA, false);
-applyDom(initialDark, initialUltra);
+const initialMode = readInitialMode();
+const initialSystemDark = readSystemPrefersDark();
+const initialEffective = resolveEffective(initialMode, initialSystemDark);
+applyDom(initialEffective.isDark, initialEffective.isUltra);
 
 const FONT_FAMILY =
   'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
@@ -240,8 +276,6 @@ const BUTTON_TOKENS = {
   defaultShadow: '0 1px 2px rgba(0, 0, 0, 0.04)',
 };
 
-// Keep hashed:false & stable cssVar.key so per-page ConfigProvider instances
-// reuse the same CSS variable block without re-injecting stylesheets.
 const SHARED_STYLE_CONFIG = {
   hashed: false,
   cssVar: { key: 'xui' },
@@ -294,7 +328,12 @@ export function pauseAnimationsUntilLeave(elementId: string): void {
   el.addEventListener('touchend', restore);
 }
 
+const MODE_ORDER: ThemeMode[] = ['system', 'light', 'dark', 'ultra'];
+
 interface ThemeContextValue {
+  themeMode: ThemeMode;
+  setThemeMode: (mode: ThemeMode) => void;
+  cycleThemeMode: () => void;
   isDark: boolean;
   isUltra: boolean;
   toggleTheme: () => void;
@@ -305,23 +344,73 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [isDark, setIsDark] = useState<boolean>(initialDark);
-  const [isUltra, setIsUltra] = useState<boolean>(initialUltra);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(initialMode);
+  const [systemDark, setSystemDark] = useState<boolean>(initialSystemDark);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const { isDark, isUltra } = useMemo(
+    () => resolveEffective(themeMode, systemDark),
+    [themeMode, systemDark],
+  );
 
   useLayoutEffect(() => {
     applyDom(isDark, isUltra);
-    localStorage.setItem(STORAGE_DARK, String(isDark));
-    localStorage.setItem(STORAGE_ULTRA, String(isUltra));
-  }, [isDark, isUltra]);
+    try {
+      localStorage.setItem(STORAGE_MODE, themeMode);
+      localStorage.setItem(STORAGE_DARK, String(isDark));
+      localStorage.setItem(STORAGE_ULTRA, String(isUltra));
+    } catch {}
+  }, [themeMode, isDark, isUltra]);
 
-  const toggleTheme = useCallback(() => setIsDark((v) => !v), []);
-  const toggleUltra = useCallback(() => setIsUltra((v) => !v), []);
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setThemeModeState(mode);
+  }, []);
+
+  const cycleThemeMode = useCallback(() => {
+    setThemeModeState((prev) => MODE_ORDER[(MODE_ORDER.indexOf(prev) + 1) % MODE_ORDER.length]);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeModeState((prev) => {
+      const eff = resolveEffective(prev, readSystemPrefersDark());
+      return eff.isDark ? 'light' : 'dark';
+    });
+  }, []);
+
+  const toggleUltra = useCallback(() => {
+    setThemeModeState((prev) => (prev === 'ultra' ? 'dark' : 'ultra'));
+  }, []);
 
   const antdThemeConfig = useMemo(() => buildAntdThemeConfig(isDark, isUltra), [isDark, isUltra]);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig }),
-    [isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig],
+    () => ({
+      themeMode,
+      setThemeMode,
+      cycleThemeMode,
+      isDark,
+      isUltra,
+      toggleTheme,
+      toggleUltra,
+      antdThemeConfig,
+    }),
+    [
+      themeMode,
+      setThemeMode,
+      cycleThemeMode,
+      isDark,
+      isUltra,
+      toggleTheme,
+      toggleUltra,
+      antdThemeConfig,
+    ],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

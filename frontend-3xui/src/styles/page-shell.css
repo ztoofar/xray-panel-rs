@@ -2,6 +2,17 @@
  * Page Shell — Unified Canvas, Responsive Rhythm & Dropdown/Tab Polish
  * ============================================================================ */
 
+.panel-shell {
+  min-height: 100vh;
+  background: transparent;
+}
+
+.panel-main {
+  min-width: 0;
+  min-height: 100vh;
+  background: transparent;
+}
+
 .index-page,
 .clients-page,
 .inbounds-page,

@@ -2,13 +2,14 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ComponentType, CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Drawer, Layout, Menu, Tooltip } from 'antd';
+import { Drawer, Layout, Menu, Popover, Space, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   CloseOutlined,
   ClusterOutlined,
   CodeOutlined,
   DatabaseOutlined,
+  DesktopOutlined,
   ExperimentOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
@@ -17,11 +18,13 @@ import {
   MoonFilled,
   MoonOutlined,
   SafetyOutlined,
+  SearchOutlined,
   SettingOutlined,
   SunOutlined,
+  TranslationOutlined,
 } from '@ant-design/icons';
 
-import { HttpUtil } from '@/utils';
+import { HttpUtil, LanguageManager } from '@/utils';
 import { pauseAnimationsUntilLeave, useTheme } from '@/hooks/useTheme';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
 import './AppSidebar.css';
@@ -67,14 +70,20 @@ function saveSidebarCollapsed(collapsed: boolean) {
   } catch {}
 }
 
-export default function AppSidebar() {
+interface AppSidebarProps {
+  onOpenCommandPalette?: () => void;
+}
+
+export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
   const { t } = useTranslation();
-  const { isDark, isUltra, toggleTheme, toggleUltra } = useTheme();
+  const { themeMode, isDark, cycleThemeMode } = useTheme();
   const navigate = useNavigate();
   const { pathname, hash } = useLocation();
 
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage());
+  const [langOpen, setLangOpen] = useState(false);
 
   const railStyle = useMemo(
     () =>
@@ -93,15 +102,56 @@ export default function AppSidebar() {
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
   const panelVersion = window.X_UI_CUR_VER ? `v${window.X_UI_CUR_VER.replace(/^v/i, '')}` : '';
 
-  const themeIcon = !isDark ? (
-    <SunOutlined aria-hidden />
-  ) : !isUltra ? (
-    <MoonOutlined aria-hidden />
-  ) : (
-    <MoonFilled aria-hidden />
+  const themeIcon =
+    themeMode === 'system' ? (
+      <DesktopOutlined aria-hidden />
+    ) : themeMode === 'light' ? (
+      <SunOutlined aria-hidden />
+    ) : themeMode === 'dark' ? (
+      <MoonOutlined aria-hidden />
+    ) : (
+      <MoonFilled aria-hidden />
+    );
+
+  const themeModeLabel =
+    themeMode === 'system'
+      ? 'Auto'
+      : themeMode === 'light'
+        ? 'Light'
+        : themeMode === 'dark'
+          ? 'Dark'
+          : 'OLED';
+
+  const supportedLangs = LanguageManager.supportedLanguages as {
+    value: string;
+    name: string;
+    icon: string;
+  }[];
+
+  const currentLangShort = useMemo(() => {
+    const found = supportedLangs.find((l) => l.value === lang);
+    return found ? found.name : lang;
+  }, [lang, supportedLangs]);
+
+  const langMenuItems = useMemo(
+    () =>
+      supportedLangs.map((l) => ({
+        key: l.value,
+        label: (
+          <Space size={8}>
+            <span aria-hidden="true">{l.icon}</span>
+            <span>{l.name}</span>
+          </Space>
+        ),
+      })),
+    [supportedLangs],
   );
 
-  const themeModeLabel = !isDark ? 'Light' : !isUltra ? 'Dark' : 'OLED';
+  const onLangChange = useCallback((next: string) => {
+    setLang(next);
+    setLangOpen(false);
+    LanguageManager.setLanguage(next);
+  }, []);
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
@@ -224,17 +274,9 @@ export default function AppSidebar() {
   const cycleTheme = useCallback(
     (id: string) => {
       pauseAnimationsUntilLeave(id);
-      if (!isDark) {
-        toggleTheme();
-        if (isUltra) toggleUltra();
-      } else if (!isUltra) {
-        toggleUltra();
-      } else {
-        toggleUltra();
-        toggleTheme();
-      }
+      cycleThemeMode();
     },
-    [isDark, isUltra, toggleTheme, toggleUltra],
+    [cycleThemeMode],
   );
 
   return (
@@ -292,6 +334,27 @@ export default function AppSidebar() {
           </div>
         )}
 
+        {onOpenCommandPalette && (
+          <div className="sider-cmd-wrap">
+            <Tooltip title={`${t('search')} (Ctrl+K)`} placement="right">
+              <button
+                type="button"
+                className="sider-cmd-btn"
+                aria-label={t('search')}
+                onClick={onOpenCommandPalette}
+              >
+                <SearchOutlined aria-hidden />
+                {!collapsed && (
+                  <>
+                    <span className="sider-cmd-text">{t('search')}</span>
+                    <kbd className="sider-cmd-kbd">Ctrl K</kbd>
+                  </>
+                )}
+              </button>
+            </Tooltip>
+          </div>
+        )}
+
         <Menu
           theme={currentTheme}
           mode="inline"
@@ -322,6 +385,42 @@ export default function AppSidebar() {
             </button>
           </Tooltip>
 
+          <Popover
+            open={langOpen}
+            onOpenChange={setLangOpen}
+            placement="rightBottom"
+            trigger="click"
+            styles={{ content: { padding: 4 } }}
+            content={
+              <Menu
+                mode="vertical"
+                selectable
+                selectedKeys={[lang]}
+                items={langMenuItems}
+                onClick={({ key }) => onLangChange(key)}
+                style={{ border: 'none', minWidth: 150 }}
+              />
+            }
+          >
+            <Tooltip title={t('pages.settings.language')} placement="right">
+              <button
+                type="button"
+                className="sider-theme-btn"
+                aria-label={t('pages.settings.language')}
+              >
+                <span className="sider-theme-icon">
+                  <TranslationOutlined aria-hidden />
+                </span>
+                {!collapsed && (
+                  <>
+                    <span className="sider-theme-label">{t('pages.settings.language')}</span>
+                    <span className="sider-theme-pill">{currentLangShort}</span>
+                  </>
+                )}
+              </button>
+            </Tooltip>
+          </Popover>
+
           <Menu
             theme={currentTheme}
             mode="inline"
@@ -348,16 +447,28 @@ export default function AppSidebar() {
           <span className="brand-text">Lumen</span>
         </button>
 
-        <button
-          id="theme-cycle-mobile"
-          className="mobile-topbar-btn"
-          type="button"
-          aria-label={t('menu.theme')}
-          title={`${t('menu.theme')} · ${themeModeLabel}`}
-          onClick={() => cycleTheme('theme-cycle-mobile')}
-        >
-          {themeIcon}
-        </button>
+        <div className="mobile-topbar-actions">
+          {onOpenCommandPalette && (
+            <button
+              className="mobile-topbar-btn"
+              type="button"
+              aria-label={t('search')}
+              onClick={onOpenCommandPalette}
+            >
+              <SearchOutlined aria-hidden />
+            </button>
+          )}
+          <button
+            id="theme-cycle-mobile"
+            className="mobile-topbar-btn"
+            type="button"
+            aria-label={t('menu.theme')}
+            title={`${t('menu.theme')} · ${themeModeLabel}`}
+            onClick={() => cycleTheme('theme-cycle-mobile')}
+          >
+            {themeIcon}
+          </button>
+        </div>
       </header>
 
       <Drawer

@@ -8,7 +8,6 @@ import {
   Card,
   Checkbox,
   Col,
-  ConfigProvider,
   Dropdown,
   Input,
   Layout,
@@ -65,7 +64,6 @@ import type { ClientRecord, InboundOption } from '@/hooks/useClients';
 import ClientTrafficCell from '@/components/clients/ClientTrafficCell';
 import ClientSpeedTag, { isActiveSpeed } from '@/components/clients/ClientSpeedTag';
 import ClientCardComment from '@/components/clients/ClientCardComment';
-import AppSidebar from '@/layouts/AppSidebar';
 import { IntlUtil, SizeFormatter } from '@/utils';
 import { setMessageInstance } from '@/utils/messageBus';
 import { LazyMount } from '@/components/utility';
@@ -311,7 +309,7 @@ function sortValueFor(column: string | null, order: 'ascend' | 'descend' | null)
 
 export default function ClientsPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const { isDark, isUltra } = useTheme();
   const { datepicker } = useDatepicker();
   const { isMobile } = useMediaQuery();
   const [modal, modalContextHolder] = Modal.useModal();
@@ -1280,12 +1278,10 @@ export default function ClientsPage() {
   }
 
   return (
-    <ConfigProvider theme={antdThemeConfig}>
+    <>
       {messageContextHolder}
       {modalContextHolder}
       <Layout className={pageClass}>
-        <AppSidebar />
-
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
@@ -1998,7 +1994,7 @@ export default function ClientsPage() {
           />
         </LazyMount>
       </Layout>
-    </ConfigProvider>
+    </>
   );
 }
 

@@ -105,6 +105,64 @@
   flex-shrink: 0;
 }
 
+.sider-cmd-wrap {
+  padding: 10px 10px 2px;
+  flex-shrink: 0;
+}
+
+.sidebar-collapsed .sider-cmd-wrap {
+  padding-inline: 8px;
+}
+
+.sider-cmd-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--ui-surface-subtle);
+  color: var(--ui-text-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    border-color var(--duration-fast, 140ms) ease,
+    color var(--duration-fast, 140ms) ease,
+    background-color var(--duration-fast, 140ms) ease;
+}
+
+.sidebar-collapsed .sider-cmd-btn {
+  justify-content: center;
+  padding: 0;
+}
+
+.sider-cmd-btn:hover {
+  border-color: var(--ui-border-strong);
+  color: var(--ui-text);
+  background: var(--ui-surface-hover);
+}
+
+.sider-cmd-text {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sider-cmd-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ui-text-muted);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  line-height: 1.4;
+}
+
 .sidebar-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -282,6 +340,12 @@
   background: transparent;
   padding: 4px 8px;
   cursor: pointer;
+}
+
+.mobile-topbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .mobile-topbar-btn {

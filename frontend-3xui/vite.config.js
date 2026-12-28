@@ -2,86 +2,41 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import zlib from 'node:zlib';
 
 const outDir = path.resolve(import.meta.dirname, '../web/dist');
-const BACKEND_TARGET = 'http://localhost:2053';
+const BACKEND_TARGET = process.env.PANEL_BACKEND_URL || 'http://localhost:2053';
 
-function resolveDBPath() {
-  const envFolder = process.env.XUI_DB_FOLDER;
-  if (envFolder) {
-    const abs = path.isAbsolute(envFolder)
-      ? envFolder
-      : path.resolve(import.meta.dirname, '..', envFolder);
-    return path.join(abs, 'x-ui.db');
-  }
-  const repoSubDB = path.resolve(import.meta.dirname, '..', 'x-ui', 'x-ui.db');
-  if (fs.existsSync(repoSubDB)) return repoSubDB;
-  const repoDB = path.resolve(import.meta.dirname, '..', 'x-ui.db');
-  if (fs.existsSync(repoDB)) return repoDB;
-  return '/etc/x-ui/x-ui.db';
-}
+const PANEL_API_PREFIXES = ['panel/api/', 'panel/csrf-token', 'api/'];
 
-const PANEL_API_PREFIXES = ['panel/api/', 'panel/csrf-token'];
-
-let cachedBasePath = '/';
-
-function readBasePathFromDB() {
-  const dbPath = resolveDBPath();
-  let db;
+function readCargoVersion() {
   try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
-  } catch (_e) {
-    return '/';
-  }
-  try {
-    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('webBasePath');
-    let value = row && typeof row.value === 'string' ? row.value : '/';
-    if (!value.startsWith('/')) value = '/' + value;
-    if (!value.endsWith('/')) value += '/';
-    return value;
-  } catch (_e) {
-    return '/';
-  } finally {
-    db.close();
-  }
-}
-
-function refreshBasePath() {
-  cachedBasePath = readBasePathFromDB();
-  return cachedBasePath;
-}
-
-function readPanelVersion() {
-  try {
-    const versionFile = path.resolve(import.meta.dirname, '..', 'config', 'version');
-    return fs.readFileSync(versionFile, 'utf8').trim();
-  } catch (_e) {
+    const cargoToml = fs.readFileSync(path.resolve(import.meta.dirname, '../Cargo.toml'), 'utf8');
+    const match = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
+    return match ? match[1] : '';
+  } catch {
     return '';
   }
 }
 
-// `apply: 'serve'` keeps the injection out of `vite build` — dist.go
-// already injects webBasePath and version at runtime in production.
+// `apply: 'serve'` injects runtime globals during `vite dev`; production
+// builds get them injected by `src/web/mod.rs`.
 function injectBasePathPlugin() {
   return {
-    name: 'xui-inject-base-path',
+    name: 'lumen-inject-base-path',
     apply: 'serve',
     transformIndexHtml(html) {
-      const basePath = refreshBasePath();
-      const escaped = basePath.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-      const version = readPanelVersion().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-      const tag = `<script>window.X_UI_BASE_PATH="${escaped}";window.X_UI_CUR_VER="${version}";</script>`;
+      const version = readCargoVersion().replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+      const tag = `<script>window.X_UI_BASE_PATH="/";window.X_UI_CUR_VER="${version}";</script>`;
       return html.replace('</head>', `${tag}</head>`);
     },
   };
 }
 
-// Cloudflare Rocket Loader rewrites script tags and runs bundles through its
-// own loader, breaking ES-module semantics; data-cfasync="false" opts out.
+// Cloudflare Rocket Loader breaks ES-module semantics; data-cfasync="false" opts out.
 function rocketLoaderOptOutPlugin() {
   return {
-    name: 'xui-rocket-loader-opt-out',
+    name: 'lumen-rocket-loader-opt-out',
     apply: 'build',
     transformIndexHtml(html) {
       return html.replaceAll('<script ', '<script data-cfasync="false" ');
@@ -89,40 +44,53 @@ function rocketLoaderOptOutPlugin() {
   };
 }
 
-function bypassMigratedRoute(req) {
-  if (req.method !== 'GET') return undefined;
-  const url = req.url.split('?')[0];
-  const basePath = refreshBasePath();
-
-  if (url === basePath) return '/login.html';
-
-  if (url.startsWith(basePath)) {
-    const stripped = url.slice(basePath.length);
-    for (const prefix of PANEL_API_PREFIXES) {
-      if (prefix.endsWith('/')) {
-        if (stripped.startsWith(prefix)) return undefined;
-      } else if (stripped === prefix || stripped.startsWith(prefix + '/')) {
-        return undefined;
+// Pre-compress built JS/CSS assets into `.gz` and drop the uncompressed source
+// files. `src/web/mod.rs` serves `.gz` zero-copy when clients accept gzip (all
+// modern browsers) and decompresses on the fly otherwise, cutting both embedded
+// binary size and wire transfer by ~70%.
+function precompressAssetsPlugin() {
+  return {
+    name: 'lumen-precompress-assets',
+    apply: 'build',
+    closeBundle() {
+      const assetsDir = path.join(outDir, 'assets');
+      if (!fs.existsSync(assetsDir)) return;
+      for (const entry of fs.readdirSync(assetsDir, { withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        if (!entry.name.endsWith('.js') && !entry.name.endsWith('.css')) continue;
+        const filePath = path.join(assetsDir, entry.name);
+        const raw = fs.readFileSync(filePath);
+        if (raw.length < 1024) continue;
+        const gz = zlib.gzipSync(raw, { level: 9 });
+        if (gz.length < raw.length) {
+          fs.writeFileSync(`${filePath}.gz`, gz);
+          fs.unlinkSync(filePath);
+        }
       }
-    }
-    if (stripped === 'panel' || stripped === 'panel/' || stripped.startsWith('panel/')) {
-      return '/index.html';
-    }
-  }
-  return undefined;
+    },
+  };
 }
 
-function rewriteToBackend(p) {
-  if (cachedBasePath === '/' || p.startsWith(cachedBasePath)) return p;
-  return cachedBasePath + p.replace(/^\//, '');
+function bypassSpaRoute(req) {
+  if (req.method !== 'GET') return undefined;
+  const url = req.url.split('?')[0];
+  if (url === '/') return '/login.html';
+
+  const stripped = url.replace(/^\/+/, '');
+  for (const prefix of PANEL_API_PREFIXES) {
+    if (stripped.startsWith(prefix)) return undefined;
+  }
+  if (stripped === 'panel' || stripped === 'panel/' || stripped.startsWith('panel/')) {
+    return '/index.html';
+  }
+  return undefined;
 }
 
 function makeBackendProxy(target) {
   return {
     target,
     changeOrigin: true,
-    rewrite: rewriteToBackend,
-    bypass: bypassMigratedRoute,
+    bypass: bypassSpaRoute,
     configure(proxy) {
       let warned = false;
       proxy.on('error', (err, req) => {
@@ -139,7 +107,7 @@ function makeBackendProxy(target) {
             warned = true;
             // eslint-disable-next-line no-console
             console.warn(
-              `[proxy] backend ${target} is not reachable — start the Go server (e.g. \`go run main.go\`) to forward ${req?.url || 'requests'}.`,
+              `[proxy] backend ${target} is not reachable — start xray-panel-rs to forward ${req?.url || 'requests'}.`,
             );
           }
           return;
@@ -151,59 +119,13 @@ function makeBackendProxy(target) {
   };
 }
 
-// Deps only reachable through swagger-ui-react (verified via `npm ls`). The
-// catch-all `vendor` chunk would otherwise eager-load them on first paint,
-// although the api-docs page is the only lazy route importing them.
-const SWAGGER_ONLY_DEPS = [
-  '@babel/runtime-corejs3',
-  '@scarf/scarf',
-  '@swagger-api/apidom-',
-  '@swaggerexpert/',
-  'base64-js',
-  'buffer',
-  'classnames',
-  'css.escape',
-  'deep-extend',
-  'dompurify',
-  'fast-json-patch',
-  'highlight.js',
-  'highlightjs-vue',
-  'ieee754',
-  'immutable',
-  'js-file-download',
-  'js-yaml',
-  'lodash',
-  'lowlight',
-  'neotraverse',
-  'node-abort-controller',
-  'openapi-path-templating',
-  'openapi-server-url-templating',
-  'prismjs',
-  'prop-types',
-  'ramda',
-  'ramda-adjunct',
-  'randexp',
-  'react-copy-to-clipboard',
-  'react-debounce-input',
-  'react-immutable-proptypes',
-  'react-immutable-pure-component',
-  'react-inspector',
-  'react-redux',
-  'react-syntax-highlighter',
-  'redux',
-  'redux-immutable',
-  'remarkable',
-  'reselect',
-  'serialize-error',
-  'sha.js',
-  'url-parse',
-  'xml',
-  'xml-but-prettier',
-  'zenscroll',
-];
-
 export default defineConfig({
-  plugins: [react(), injectBasePathPlugin(), rocketLoaderOptOutPlugin()],
+  plugins: [
+    react(),
+    injectBasePathPlugin(),
+    rocketLoaderOptOutPlugin(),
+    precompressAssetsPlugin(),
+  ],
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, 'src'),
@@ -222,12 +144,6 @@ export default defineConfig({
   build: {
     outDir,
     emptyOutDir: true,
-    // Everything in outDir is embedded into the Go binary via embed.FS, so
-    // production sourcemaps (~18MB across 112 files, 72% of dist) ship inside
-    // every release build. Nothing consumes them there; `npm run dev` serves
-    // its own maps regardless of this setting. To debug a minified bundle
-    // (including the XUI_DEBUG serve-from-disk path), build once with
-    // XUI_SOURCEMAP=true — no tracked-file edit to accidentally commit.
     sourcemap: process.env.XUI_SOURCEMAP === 'true',
     target: 'es2020',
     chunkSizeWarningLimit: 1500,
@@ -240,40 +156,44 @@ export default defineConfig({
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('/node_modules/antd/')) return 'vendor-antd';
-          if (id.includes('/@ant-design/icons/') || id.includes('/@ant-design/icons-svg/')) return 'vendor-icons';
+          if (id.includes('/@ant-design/icons/') || id.includes('/@ant-design/icons-svg/')) {
+            return 'vendor-icons';
+          }
           if (
-            id.includes('/node_modules/@rc-component/')
-            || id.includes('/node_modules/rc-')
-            || id.includes('/@ant-design/cssinjs')
-            || id.includes('/@ant-design/colors')
-            || id.includes('/@ant-design/fast-color')
-            || id.includes('/@ant-design/react-slick')
-            || id.includes('/@ctrl/tinycolor')
-          ) return 'vendor-antd';
+            id.includes('/node_modules/@rc-component/') ||
+            id.includes('/node_modules/rc-') ||
+            id.includes('/@ant-design/cssinjs') ||
+            id.includes('/@ant-design/colors') ||
+            id.includes('/@ant-design/fast-color') ||
+            id.includes('/@ant-design/react-slick') ||
+            id.includes('/@ctrl/tinycolor')
+          ) {
+            return 'vendor-antd';
+          }
           if (
-            id.includes('/node_modules/react-i18next/')
-            || id.includes('/node_modules/i18next/')
-          ) return 'vendor-i18next';
+            id.includes('/node_modules/react-i18next/') ||
+            id.includes('/node_modules/i18next/')
+          ) {
+            return 'vendor-i18next';
+          }
           if (
-            id.includes('/node_modules/react/')
-            || id.includes('/node_modules/react-dom/')
-            || id.includes('/node_modules/scheduler/')
-          ) return 'vendor-react';
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
           if (
-            id.includes('/node_modules/codemirror/')
-            || id.includes('/node_modules/@codemirror/')
-            || id.includes('/node_modules/@lezer/')
-          ) return 'vendor-codemirror';
+            id.includes('/node_modules/codemirror/') ||
+            id.includes('/node_modules/@codemirror/') ||
+            id.includes('/node_modules/@lezer/')
+          ) {
+            return 'vendor-codemirror';
+          }
           if (id.includes('/node_modules/persian-calendar-suite/')) return 'vendor-jalali';
           if (id.includes('/node_modules/otpauth/')) return 'vendor-otpauth';
           if (id.includes('/node_modules/@tanstack/')) return 'vendor-tanstack';
           if (id.includes('/node_modules/react-router')) return 'vendor-router';
-          if (
-            id.includes('/node_modules/swagger-ui-react/')
-            || id.includes('/node_modules/swagger-ui/')
-            || id.includes('/node_modules/swagger-client/')
-            || SWAGGER_ONLY_DEPS.some((dep) => id.includes(`/node_modules/${dep}/`))
-          ) return 'vendor-swagger';
           if (id.includes('/node_modules/uplot/')) return 'vendor-uplot';
           if (id.includes('dayjs')) return 'vendor-dayjs';
           return 'vendor';
@@ -285,14 +205,13 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      '^/(?:[^/]+/)?(login|logout|getTwoFactorEnable|csrf-token|sponsors|panel|server)(?:/|$)': makeBackendProxy(BACKEND_TARGET),
+      '^/(?:[^/]+/)?(login|logout|getTwoFactorEnable|csrf-token|panel|api|server)(?:/|$)':
+        makeBackendProxy(BACKEND_TARGET),
       '^/$': makeBackendProxy(BACKEND_TARGET),
-      '^/[^/]+/$': makeBackendProxy(BACKEND_TARGET),
       '^/(?:[^/]+/)?ws$': {
-        target: 'ws://localhost:2053',
+        target: BACKEND_TARGET.replace(/^http/, 'ws'),
         ws: true,
         changeOrigin: true,
-        rewrite: rewriteToBackend,
       },
     },
   },

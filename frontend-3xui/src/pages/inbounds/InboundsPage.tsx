@@ -4,7 +4,6 @@ import {
   Button,
   Card,
   Col,
-  ConfigProvider,
   Layout,
   Modal,
   Result,
@@ -40,7 +39,6 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { useNodesQuery } from '@/api/queries/useNodesQuery';
 import { useHostsQuery } from '@/api/queries/useHostsQuery';
 import { withHostEndpoints } from '@/lib/hosts/host-link';
-import AppSidebar from '@/layouts/AppSidebar';
 const TextModal = lazy(() => import('@/components/feedback/TextModal'));
 import type { TextModalTab } from '@/components/feedback/TextModal';
 const PromptModal = lazy(() => import('@/components/feedback/PromptModal'));
@@ -78,7 +76,7 @@ interface ClientMatchTarget {
 
 export default function InboundsPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const { isDark, isUltra } = useTheme();
   const { isMobile } = useMediaQuery();
 
   const {
@@ -627,12 +625,10 @@ export default function InboundsPage() {
   );
 
   return (
-    <ConfigProvider theme={antdThemeConfig}>
+    <>
       {messageContextHolder}
       {modalContextHolder}
       <Layout className={`inbounds-page${isDark ? ' is-dark' : ''}${isUltra ? ' is-ultra' : ''}`}>
-        <AppSidebar />
-
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
@@ -815,6 +811,6 @@ export default function InboundsPage() {
           />
         </LazyMount>
       </Layout>
-    </ConfigProvider>
+    </>
   );
 }

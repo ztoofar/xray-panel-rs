@@ -1,12 +1,13 @@
-use std::borrow::Cow;
+use std::{borrow::Cow, io::Read};
 
 use axum::{
     body::{Body, Bytes},
     extract::State,
-    http::{header, HeaderValue, StatusCode, Uri},
+    http::{header, HeaderMap, HeaderValue, StatusCode, Uri},
     response::{IntoResponse, Response},
     Json,
 };
+use flate2::read::GzDecoder;
 use rust_embed::RustEmbed;
 use serde_json::json;
 
@@ -80,7 +81,11 @@ $('logout').onclick=async function(){await fetch(B+'/api/logout',{method:'POST',
 boot();
 </script></div></body></html>"#;
 
-pub async fn static_handler(State(state): State<AppState>, uri: Uri) -> Response {
+pub async fn static_handler(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    uri: Uri,
+) -> Response {
     let path = uri.path().trim_start_matches('/');
     let base = state.base_path();
 
@@ -102,11 +107,13 @@ pub async fn static_handler(State(state): State<AppState>, uri: Uri) -> Response
     }
 
     if let Some(content) = Assets::get(path) {
-        // Release builds embed the bytes statically; copying a 1.3 MB vendor
-        // bundle into a Vec per request was the largest single RSS step seen
-        // in the 0.2.40 memory probe. Keep the borrowed slice and only move
-        // the Vec when rust-embed had to read from disk (debug builds).
+        // Release builds embed the bytes statically; keep the borrowed slice
+        // and only move the Vec when rust-embed had to read from disk.
         return serve(path, content.data);
+    }
+
+    if let Some(gz) = Assets::get(&format!("{path}.gz")) {
+        return serve_precompressed(path, gz.data, accepts_gzip(&headers));
     }
 
     let last = path.rsplit('/').next().unwrap_or(path);
@@ -167,6 +174,42 @@ fn serve_entry(name: &str, base: &str) -> Response {
     response
 }
 
+fn accepts_gzip(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT_ENCODING)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|raw| {
+            raw.split(',').any(|part| {
+                let token = part.split(';').next().unwrap_or("").trim();
+                token.eq_ignore_ascii_case("gzip")
+            })
+        })
+}
+
+fn serve_precompressed(path: &str, data: Cow<'static, [u8]>, client_accepts_gzip: bool) -> Response {
+    if client_accepts_gzip {
+        let mut response = serve(path, data);
+        response
+            .headers_mut()
+            .insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        response
+            .headers_mut()
+            .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+        return response;
+    }
+
+    let mut decoder = GzDecoder::new(data.as_ref());
+    let mut plain = Vec::new();
+    if decoder.read_to_end(&mut plain).is_err() {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "asset decode error").into_response();
+    }
+    let mut response = serve(path, Cow::Owned(plain));
+    response
+        .headers_mut()
+        .insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+    response
+}
+
 fn serve(path: &str, data: Cow<'static, [u8]>) -> Response {
     let mime = mime_guess::from_path(path).first_or_octet_stream();
     let bytes: Bytes = match data {
@@ -208,5 +251,32 @@ mod tests {
             .await
             .expect("body");
         assert_eq!(&body[..], b"owned");
+    }
+
+    #[tokio::test]
+    async fn precompressed_assets_serve_gzip_or_decompress_by_client_capability() {
+        use flate2::{write::GzEncoder, Compression};
+        use std::io::Write;
+
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(b"console.log('lumen');").unwrap();
+        let gz = encoder.finish().unwrap();
+
+        let resp_gz = serve_precompressed("app.js", Cow::Owned(gz.clone()), true);
+        assert_eq!(
+            resp_gz.headers().get(header::CONTENT_ENCODING).unwrap(),
+            "gzip"
+        );
+        let gz_body = axum::body::to_bytes(resp_gz.into_body(), 1024)
+            .await
+            .unwrap();
+        assert_eq!(&gz_body[..], &gz[..]);
+
+        let resp_plain = serve_precompressed("app.js", Cow::Owned(gz), false);
+        assert!(resp_plain.headers().get(header::CONTENT_ENCODING).is_none());
+        let plain_body = axum::body::to_bytes(resp_plain.into_body(), 1024)
+            .await
+            .unwrap();
+        assert_eq!(&plain_body[..], b"console.log('lumen');");
     }
 }

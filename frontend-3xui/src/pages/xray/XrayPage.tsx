@@ -6,7 +6,6 @@ import {
   Button,
   Card,
   Col,
-  ConfigProvider,
   FloatButton,
   Layout,
   message,
@@ -21,7 +20,6 @@ import { useTheme } from '@/hooks/useTheme';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useXraySetting } from '@/hooks/useXraySetting';
 import type { XraySettingsValue } from '@/hooks/useXraySetting';
-import AppSidebar from '@/layouts/AppSidebar';
 import { JsonEditor } from '@/components/form';
 import { setMessageInstance } from '@/utils/messageBus';
 
@@ -45,7 +43,7 @@ type AdvKey = 'xraySetting' | 'outboundSettings' | 'routingRuleSettings';
 
 export default function XrayPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, antdThemeConfig } = useTheme();
+  const { isDark, isUltra } = useTheme();
   const { isMobile } = useMediaQuery();
   const [messageApi, messageContextHolder] = message.useMessage();
   useEffect(() => {
@@ -275,11 +273,9 @@ export default function XrayPage() {
   })();
 
   return (
-    <ConfigProvider theme={antdThemeConfig}>
+    <>
       {messageContextHolder}
       <Layout className={pageClass}>
-        <AppSidebar />
-
         <Layout className="content-shell">
           <Layout.Content id="content-layout" className="content-area">
             <Spin
@@ -331,6 +327,6 @@ export default function XrayPage() {
         </Layout>
 
       </Layout>
-    </ConfigProvider>
+    </>
   );
 }

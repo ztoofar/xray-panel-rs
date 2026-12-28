@@ -12,6 +12,7 @@ import {
   message,
 } from 'antd';
 import {
+  DesktopOutlined,
   LockOutlined,
   MoonFilled,
   MoonOutlined,
@@ -51,7 +52,7 @@ function BrandEmblem() {
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { isDark, isUltra, toggleTheme, toggleUltra, antdThemeConfig } = useTheme();
+  const { themeMode, isDark, isUltra, cycleThemeMode, antdThemeConfig } = useTheme();
   const [messageApi, messageContextHolder] = message.useMessage();
 
   useEffect(() => {
@@ -107,16 +108,8 @@ export default function LoginPage() {
 
   const cycleTheme = useCallback(() => {
     pauseAnimationsUntilLeave('login-theme-cycle');
-    if (!isDark) {
-      toggleTheme();
-      if (isUltra) toggleUltra();
-    } else if (!isUltra) {
-      toggleUltra();
-    } else {
-      toggleUltra();
-      toggleTheme();
-    }
-  }, [isDark, isUltra, toggleTheme, toggleUltra]);
+    cycleThemeMode();
+  }, [cycleThemeMode]);
 
   const pageClass = useMemo(() => {
     const classes = ['login-app'];
@@ -141,13 +134,16 @@ export default function LoginPage() {
     [],
   );
 
-  const themeIcon = !isDark ? (
-    <SunOutlined aria-hidden />
-  ) : !isUltra ? (
-    <MoonOutlined aria-hidden />
-  ) : (
-    <MoonFilled aria-hidden />
-  );
+  const themeIcon =
+    themeMode === 'system' ? (
+      <DesktopOutlined aria-hidden />
+    ) : themeMode === 'light' ? (
+      <SunOutlined aria-hidden />
+    ) : themeMode === 'dark' ? (
+      <MoonOutlined aria-hidden />
+    ) : (
+      <MoonFilled aria-hidden />
+    );
 
   const panelVersion = window.X_UI_CUR_VER ? `v${window.X_UI_CUR_VER.replace(/^v/i, '')}` : '';
 

@@ -13,8 +13,7 @@ it('preserves monthly clients and saves exclusive weekly or disabled modes', asy
     await waitFor(() => expect(button.classList.contains('ant-btn-loading')).toBe(false));
     fireEvent.click(button);
   }
-  try {
-    renderWithProviders(
+  renderWithProviders(
       <ClientFormModal
         open
         mode="edit"
@@ -80,7 +79,4 @@ it('preserves monthly clients and saves exclusive weekly or disabled modes', asy
         expect.anything(),
       ),
     );
-  } finally {
-    post.mockRestore();
-  }
 });

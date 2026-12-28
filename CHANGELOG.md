@@ -2,6 +2,20 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.73] - 2026-12-28
+
+### Added
+- 新增全局快捷命令面板（`Ctrl+K` / `⌘K`），支持键盘搜索快速跳转页面、切换主题、重启 Xray 与退出登录。
+- 主题新增「跟随系统（Auto / System）」模式；侧边栏底部新增快捷语言切换入口；概览页新增静默版本检测与新版本更新提示徽章。
+
+### Changed
+- 将 `AppSidebar` 与 `ConfigProvider` 上提至统一 `PanelLayout`，消除路由切换时的侧边栏卸载重建与闪烁。
+- 前端构建启用 JS/CSS Gzip 预压缩（`web/dist` 嵌入体积从 3.68 MB 降至 1.38 MB），Axum 静态服务按 `Accept-Encoding: gzip` 零拷贝下发并对不支持压缩的客户端自动实时解压兜底。
+- 移除未使用的 `swagger-ui-react` 及 181 个冗余依赖，将 React Query Devtools 改为仅开发环境按需懒加载，并清理 `package.json` 与 `vite.config.js` 中的 3x-ui 历史残留。
+
+### Fixed
+- 修复两处遗留的 TypeScript 单元测试类型错误，使 `npm run typecheck` 恢复全绿。
+
 ## [0.2.72] - 2026-12-28
 
 ### Changed
