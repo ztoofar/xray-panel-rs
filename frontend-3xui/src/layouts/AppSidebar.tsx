@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import type { ComponentType, CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Drawer, Layout, Menu, Popover, Space, Tooltip } from 'antd';
+import { Drawer, Layout, Menu, Tooltip } from 'antd';
 import type { MenuProps } from 'antd';
 import {
   CloseOutlined,
@@ -21,10 +21,9 @@ import {
   SearchOutlined,
   SettingOutlined,
   SunOutlined,
-  TranslationOutlined,
 } from '@ant-design/icons';
 
-import { HttpUtil, LanguageManager } from '@/utils';
+import { HttpUtil } from '@/utils';
 import { pauseAnimationsUntilLeave, useTheme } from '@/hooks/useTheme';
 import { PANEL_ROUTES } from '@/routes/panelRoutes';
 import './AppSidebar.css';
@@ -82,8 +81,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
 
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [lang, setLang] = useState<string>(() => LanguageManager.getLanguage());
-  const [langOpen, setLangOpen] = useState(false);
 
   const railStyle = useMemo(
     () =>
@@ -121,37 +118,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
         : themeMode === 'dark'
           ? 'Dark'
           : 'OLED';
-
-  const supportedLangs = LanguageManager.supportedLanguages as {
-    value: string;
-    name: string;
-    icon: string;
-  }[];
-
-  const currentLangShort = useMemo(() => {
-    const found = supportedLangs.find((l) => l.value === lang);
-    return found ? found.name : lang;
-  }, [lang, supportedLangs]);
-
-  const langMenuItems = useMemo(
-    () =>
-      supportedLangs.map((l) => ({
-        key: l.value,
-        label: (
-          <Space size={8}>
-            <span aria-hidden="true">{l.icon}</span>
-            <span>{l.name}</span>
-          </Space>
-        ),
-      })),
-    [supportedLangs],
-  );
-
-  const onLangChange = useCallback((next: string) => {
-    setLang(next);
-    setLangOpen(false);
-    LanguageManager.setLanguage(next);
-  }, []);
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [
@@ -384,42 +350,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
               )}
             </button>
           </Tooltip>
-
-          <Popover
-            open={langOpen}
-            onOpenChange={setLangOpen}
-            placement="rightBottom"
-            trigger="click"
-            styles={{ content: { padding: 4 } }}
-            content={
-              <Menu
-                mode="vertical"
-                selectable
-                selectedKeys={[lang]}
-                items={langMenuItems}
-                onClick={({ key }) => onLangChange(key)}
-                style={{ border: 'none', minWidth: 150 }}
-              />
-            }
-          >
-            <Tooltip title={t('pages.settings.language')} placement="right">
-              <button
-                type="button"
-                className="sider-theme-btn"
-                aria-label={t('pages.settings.language')}
-              >
-                <span className="sider-theme-icon">
-                  <TranslationOutlined aria-hidden />
-                </span>
-                {!collapsed && (
-                  <>
-                    <span className="sider-theme-label">{t('pages.settings.language')}</span>
-                    <span className="sider-theme-pill">{currentLangShort}</span>
-                  </>
-                )}
-              </button>
-            </Tooltip>
-          </Popover>
 
           <Menu
             theme={currentTheme}
