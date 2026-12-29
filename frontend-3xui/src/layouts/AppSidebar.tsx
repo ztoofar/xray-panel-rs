@@ -18,7 +18,6 @@ import {
   MoonFilled,
   MoonOutlined,
   SafetyOutlined,
-  SearchOutlined,
   SettingOutlined,
   SunOutlined,
 } from '@ant-design/icons';
@@ -69,11 +68,7 @@ function saveSidebarCollapsed(collapsed: boolean) {
   } catch {}
 }
 
-interface AppSidebarProps {
-  onOpenCommandPalette?: () => void;
-}
-
-export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
+export default function AppSidebar() {
   const { t, i18n } = useTranslation();
   const { themeMode, isDark, cycleThemeMode } = useTheme();
   const navigate = useNavigate();
@@ -196,9 +191,13 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
         : pathname;
 
   const openSubmenu = settingsActive ? '/settings' : xrayActive ? '/xray' : null;
+  const [prevOpenSubmenu, setPrevOpenSubmenu] = useState<string | null>(openSubmenu);
   const [openKeys, setOpenKeys] = useState<string[]>(() => (openSubmenu ? [openSubmenu] : []));
-  if (openSubmenu && !openKeys.includes(openSubmenu)) {
-    setOpenKeys([...openKeys, openSubmenu]);
+  if (openSubmenu !== prevOpenSubmenu) {
+    setPrevOpenSubmenu(openSubmenu);
+    if (openSubmenu && !openKeys.includes(openSubmenu)) {
+      setOpenKeys([...openKeys, openSubmenu]);
+    }
   }
 
   const toMenuItems = useCallback(
@@ -307,27 +306,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
           </div>
         )}
 
-        {onOpenCommandPalette && (
-          <div className="sider-cmd-wrap">
-            <Tooltip title={`${t('search')} (Ctrl+K)`} placement="right">
-              <button
-                type="button"
-                className="sider-cmd-btn"
-                aria-label={t('search')}
-                onClick={onOpenCommandPalette}
-              >
-                <SearchOutlined aria-hidden />
-                {!collapsed && (
-                  <>
-                    <span className="sider-cmd-text">{t('search')}</span>
-                    <kbd className="sider-cmd-kbd">Ctrl K</kbd>
-                  </>
-                )}
-              </button>
-            </Tooltip>
-          </div>
-        )}
-
         <Menu
           theme={currentTheme}
           mode="inline"
@@ -385,16 +363,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
         </button>
 
         <div className="mobile-topbar-actions">
-          {onOpenCommandPalette && (
-            <button
-              className="mobile-topbar-btn"
-              type="button"
-              aria-label={t('search')}
-              onClick={onOpenCommandPalette}
-            >
-              <SearchOutlined aria-hidden />
-            </button>
-          )}
           <button
             id="theme-cycle-mobile"
             className="mobile-topbar-btn"

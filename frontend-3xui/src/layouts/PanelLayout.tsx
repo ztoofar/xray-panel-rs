@@ -29,7 +29,7 @@ export default function PanelLayout() {
   return (
     <ConfigProvider theme={antdThemeConfig}>
       <Layout className="panel-shell">
-        <AppSidebar onOpenCommandPalette={() => setPaletteOpen(true)} />
+        <AppSidebar />
         <Layout className="panel-main">
           <Outlet />
         </Layout>
