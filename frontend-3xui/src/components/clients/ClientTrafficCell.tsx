@@ -11,6 +11,8 @@ import './ClientTrafficCell.css';
 export interface ClientTrafficCellProps {
   up?: number;
   down?: number;
+  monthlyUp?: number;
+  monthlyDown?: number;
   total?: number;
   enabled?: boolean;
   trafficDiff?: number;
@@ -24,6 +26,8 @@ export interface ClientTrafficCellProps {
 const ClientTrafficCell = memo(function ClientTrafficCell({
   up = 0,
   down = 0,
+  monthlyUp,
+  monthlyDown,
   total = 0,
   enabled = true,
   trafficDiff = 0,
@@ -31,24 +35,34 @@ const ClientTrafficCell = memo(function ClientTrafficCell({
 }: ClientTrafficCellProps) {
   const { t } = useTranslation();
   const { isDark } = useTheme();
+  const monthUp = monthlyUp ?? up;
+  const monthDown = monthlyDown ?? down;
 
   const display = useMemo(
-    () => computeTrafficDisplay({ up, down, total, enabled, trafficDiff }, isDark),
-    [up, down, total, enabled, trafficDiff, isDark],
+    () =>
+      computeTrafficDisplay(
+        { up, down, monthlyUp: monthUp, monthlyDown: monthDown, total, enabled, trafficDiff },
+        isDark,
+      ),
+    [up, down, monthUp, monthDown, total, enabled, trafficDiff, isDark],
   );
 
   const popover = (
     <table className="client-traffic-popover">
       <tbody>
         <tr>
-          <td>↑</td>
-          <td>{SizeFormatter.sizeFormat(up)}</td>
-          <td>↓</td>
-          <td>{SizeFormatter.sizeFormat(down)}</td>
+          <td>{t('pages.clients.trafficThisMonth')}</td>
+          <td>↑ {SizeFormatter.sizeFormat(monthUp)}</td>
+          <td>↓ {SizeFormatter.sizeFormat(monthDown)}</td>
+        </tr>
+        <tr>
+          <td>{t('pages.clients.trafficTotal')}</td>
+          <td>↑ {SizeFormatter.sizeFormat(up)}</td>
+          <td>↓ {SizeFormatter.sizeFormat(down)}</td>
         </tr>
         {!display.isUnlimited && (
           <tr>
-            <td colSpan={2}>{t('remained')}</td>
+            <td>{t('remained')}</td>
             <td colSpan={2}>{SizeFormatter.sizeFormat(display.remaining)}</td>
           </tr>
         )}

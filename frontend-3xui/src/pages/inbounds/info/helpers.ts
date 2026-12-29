@@ -161,7 +161,7 @@ export function peerConfFileName(peerIndex: number, endpointIndex: number, endpo
 }
 
 export function statsColor(stats: ClientStats, trafficDiff: number) {
-  return ColorUtils.usageColor(stats.up + stats.down, trafficDiff, stats.total);
+  return ColorUtils.usageColor(Math.max(stats.up, stats.down), trafficDiff, stats.total);
 }
 
 export function formatIpInfo(record: unknown) {

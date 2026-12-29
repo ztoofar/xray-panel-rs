@@ -217,6 +217,39 @@ pub async fn monthly_for_client(
     .await
 }
 
+/// Current-month `(up, down)` per client id for the client list endpoints.
+pub async fn current_month_map(
+    db: &SqlitePool,
+    month: &str,
+) -> Result<HashMap<i64, (i64, i64)>, sqlx::Error> {
+    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(
+        "SELECT client_id, up, down FROM client_traffic_monthly WHERE month = ?",
+    )
+    .bind(month)
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(client_id, up, down)| (client_id, (up, down)))
+        .collect())
+}
+
+/// Single-month `(up, down)` for one client, returning `(0, 0)` when absent.
+pub async fn month_for_client(
+    db: &SqlitePool,
+    client_id: i64,
+    month: &str,
+) -> Result<(i64, i64), sqlx::Error> {
+    let row: Option<(i64, i64)> = sqlx::query_as(
+        "SELECT up, down FROM client_traffic_monthly WHERE client_id = ? AND month = ?",
+    )
+    .bind(client_id)
+    .bind(month)
+    .fetch_optional(db)
+    .await?;
+    Ok(row.unwrap_or((0, 0)))
+}
+
 async fn upsert_baseline(
     tx: &mut Transaction<'_, Sqlite>,
     client_id: i64,
@@ -526,5 +559,35 @@ mod tests {
         assert!(apply_tick(&pool, &bad_plan, &legacy, 1_005).await.is_err());
         assert_eq!(totals(&pool).await, (7, 9));
         assert_eq!(monthly(&pool).await, vec![("1970-01".to_string(), 7, 9)]);
+    }
+
+    #[tokio::test]
+    async fn current_month_queries_and_single_direction_depleted_cleanup() {
+        let pool = setup().await;
+        // Add a second client whose up+down >= total (60+60 >= 100) but neither direction reaches 100.
+        sqlx::query(
+            "INSERT INTO clients (id, inbound_id, email, total, up, down, created_at, updated_at)
+             VALUES (2, 1, 'bob', 100, 60, 60, 1, 1),
+                    (3, 1, 'carol', 100, 100, 10, 1, 1)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let december = 1_796_054_400; // 2026-12-01 00:00:00 UTC+8
+        apply_tick(&pool, &plan(&[(1, Some(120), Some(340))]), &[], december)
+            .await
+            .unwrap();
+
+        let map = current_month_map(&pool, "2026-12").await.unwrap();
+        assert_eq!(map.get(&1), Some(&(120, 340)));
+        assert_eq!(month_for_client(&pool, 1, "2026-12").await.unwrap(), (120, 340));
+        assert_eq!(month_for_client(&pool, 1, "2026-11").await.unwrap(), (0, 0));
+
+        // Only carol (up >= total) should be deleted; bob (60 + 60 >= 100, max = 60 < 100) stays.
+        let deleted = crate::db::clients::delete_depleted(&pool).await.unwrap();
+        assert_eq!(deleted, 1);
+        assert!(crate::db::clients::get(&pool, 2).await.unwrap().is_some());
+        assert!(crate::db::clients::get(&pool, 3).await.unwrap().is_none());
     }
 }

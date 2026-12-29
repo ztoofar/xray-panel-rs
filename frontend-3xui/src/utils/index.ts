@@ -840,12 +840,13 @@ export class ColorUtils {
     clientStats: ClientUsageStats | null | undefined,
     trafficDiff: number,
   ): string {
+    const used = clientStats ? Math.max(clientStats.up, clientStats.down) : 0;
     switch (true) {
       case !clientStats || clientStats.total == 0:
         return COLORS.purple;
-      case clientStats!.up + clientStats!.down < clientStats!.total - trafficDiff:
+      case used < clientStats!.total - trafficDiff:
         return COLORS.success;
-      case clientStats!.up + clientStats!.down < clientStats!.total:
+      case used < clientStats!.total:
         return COLORS.warning;
       default:
         return COLORS.danger;

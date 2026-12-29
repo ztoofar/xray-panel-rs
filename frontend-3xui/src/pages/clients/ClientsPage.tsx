@@ -615,7 +615,7 @@ export default function ClientsPage() {
   function remainingLabel(row: ClientRecord) {
     const total = row.totalGB || 0;
     if (total <= 0) return '∞';
-    const used = (row.traffic?.up || 0) + (row.traffic?.down || 0);
+    const used = Math.max(row.traffic?.up || 0, row.traffic?.down || 0);
     const r = total - used;
     return r > 0 ? SizeFormatter.sizeFormat(r) : '0';
   }
@@ -623,7 +623,7 @@ export default function ClientsPage() {
   function remainingColor(row: ClientRecord): string {
     const total = row.totalGB || 0;
     if (total <= 0) return 'purple';
-    const used = (row.traffic?.up || 0) + (row.traffic?.down || 0);
+    const used = Math.max(row.traffic?.up || 0, row.traffic?.down || 0);
     const ratio = used / total;
     if (ratio >= 1) return 'red';
     if (ratio >= 0.85) return 'orange';
@@ -1166,6 +1166,8 @@ export default function ClientsPage() {
           <ClientTrafficCell
             up={record.traffic?.up}
             down={record.traffic?.down}
+            monthlyUp={record.traffic?.monthlyUp}
+            monthlyDown={record.traffic?.monthlyDown}
             total={record.totalGB}
             enabled={record.enable}
             trafficDiff={trafficDiff}
@@ -1840,6 +1842,8 @@ export default function ClientsPage() {
                                     compact
                                     up={row.traffic?.up}
                                     down={row.traffic?.down}
+                                    monthlyUp={row.traffic?.monthlyUp}
+                                    monthlyDown={row.traffic?.monthlyDown}
                                     total={row.totalGB}
                                     enabled={row.enable}
                                     trafficDiff={trafficDiff}

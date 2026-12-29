@@ -69,6 +69,8 @@ pub async fn client_sub_links(
 pub async fn clients_list(State(state): State<AppState>) -> AppResult<Json<Value>> {
     let mut clients = db::clients::list_all(&state.db).await?;
     let associations = db::client_inbounds::all(&state.db).await?;
+    let current_month = crate::traffic::month_key(now());
+    let monthly = db::client_traffic::current_month_map(&state.db, &current_month).await?;
     for client in &mut clients {
         client.inbound_ids = associations
             .get(&client.id)
@@ -79,7 +81,13 @@ pub async fn clients_list(State(state): State<AppState>) -> AppResult<Json<Value
     Ok(ok(Value::Array(
         clients
             .iter()
-            .map(|client| client_record(client, speeds.clients.get(&client.email).copied()))
+            .map(|client| {
+                client_record(
+                    client,
+                    speeds.clients.get(&client.email).copied(),
+                    monthly.get(&client.id).copied().unwrap_or((0, 0)),
+                )
+            })
             .collect(),
     )))
 }
@@ -90,6 +98,8 @@ pub async fn clients_paged(
 ) -> AppResult<Json<Value>> {
     let mut clients = db::clients::list_all(&state.db).await?;
     let associations = db::client_inbounds::all(&state.db).await?;
+    let current_month = crate::traffic::month_key(now());
+    let monthly = db::client_traffic::current_month_map(&state.db, &current_month).await?;
     let inbound_protocols: HashMap<i64, String> = db::inbounds::list(&state.db)
         .await?
         .into_iter()
@@ -206,7 +216,8 @@ pub async fn clients_paged(
             if expiry_to > 0 && (expiry <= 0 || expiry > expiry_to) {
                 return false;
             }
-            let used = client.up + client.down;
+            let (month_up, month_down) = monthly.get(&client.id).copied().unwrap_or((0, 0));
+            let used = month_up.max(month_down);
             if usage_from > 0 && used < usage_from {
                 return false;
             }
@@ -241,7 +252,11 @@ pub async fn clients_paged(
                 .cmp(&b.email.to_ascii_lowercase()),
             "updatedAt" => a.updated_at.cmp(&b.updated_at),
             "lastOnline" => a.last_online.cmp(&b.last_online),
-            "traffic" => (a.up + a.down).cmp(&(b.up + b.down)),
+            "traffic" => {
+                let (a_up, a_down) = monthly.get(&a.id).copied().unwrap_or((0, 0));
+                let (b_up, b_down) = monthly.get(&b.id).copied().unwrap_or((0, 0));
+                a_up.max(a_down).cmp(&b_up.max(b_down))
+            }
             "remaining" => remaining_bytes(a).cmp(&remaining_bytes(b)),
             "expiryTime" => expiry_ms(a.expiry_time).cmp(&expiry_ms(b.expiry_time)),
             _ => a.created_at.cmp(&b.created_at),
@@ -261,7 +276,13 @@ pub async fn clients_paged(
         .iter()
         .skip(start)
         .take(page_size)
-        .map(|client| client_record(client, speeds.clients.get(&client.email).copied()))
+        .map(|client| {
+            client_record(
+                client,
+                speeds.clients.get(&client.email).copied(),
+                monthly.get(&client.id).copied().unwrap_or((0, 0)),
+            )
+        })
         .collect();
 
     let active = clients.iter().filter(|client| client.enable).count();
@@ -339,7 +360,7 @@ fn remaining_bytes(client: &Client) -> i64 {
     if client.total <= 0 {
         i64::MAX
     } else {
-        (client.total - (client.up + client.down)).max(0)
+        (client.total - client.up.max(client.down)).max(0)
     }
 }
 
@@ -349,7 +370,7 @@ fn client_bucket(
     expire_diff_ms: i64,
     traffic_diff_bytes: i64,
 ) -> &'static str {
-    let used = client.up + client.down;
+    let used = client.up.max(client.down);
     let expiry = expiry_ms(client.expiry_time);
     let expired = expiry > 0 && expiry <= now_ms;
     let exhausted = client.total > 0 && used >= client.total;
@@ -479,7 +500,11 @@ pub async fn clients_groups(State(state): State<AppState>) -> AppResult<Json<Val
     )))
 }
 
-pub(super) fn client_record(client: &Client, speed: Option<SpeedSample>) -> Value {
+pub(super) fn client_record(
+    client: &Client,
+    speed: Option<SpeedSample>,
+    monthly: (i64, i64),
+) -> Value {
     let creds = client.settings.0.as_object();
     let mut record = Map::new();
     record.insert("id".into(), json!(client.id));
@@ -511,6 +536,8 @@ pub(super) fn client_record(client: &Client, speed: Option<SpeedSample>) -> Valu
         json!({
             "up": client.up,
             "down": client.down,
+            "monthlyUp": monthly.0,
+            "monthlyDown": monthly.1,
             // Rates from the last traffic tick (bytes/s); 0 when idle. The
             // frontend no longer has to diff successive list snapshots, which
             // used to freeze the speed display on an all-idle panel.
@@ -813,8 +840,10 @@ pub async fn client_get(
         .clients
         .get(&client.email)
         .copied();
+    let current_month = crate::traffic::month_key(now());
+    let monthly = db::client_traffic::month_for_client(&state.db, client.id, &current_month).await?;
     Ok(ok(json!({
-        "client": client_record(&client, speed),
+        "client": client_record(&client, speed, monthly),
         "inboundIds": client.inbound_ids,
         "tunnelAllowedIPs": {},
     })))

@@ -217,7 +217,7 @@ export default function ClientInfoModal({
   }, [open, client?.email, t]);
 
   const traffic = client?.traffic;
-  const used = (traffic?.up || 0) + (traffic?.down || 0);
+  const used = Math.max(traffic?.up || 0, traffic?.down || 0);
   const totalBytes = client?.totalGB || 0;
   const remaining = totalBytes > 0 ? Math.max(0, totalBytes - used) : -1;
   const expiryTime = client?.expiryTime ?? 0;

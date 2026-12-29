@@ -334,7 +334,7 @@ export function useInbounds() {
           if (!client.email) continue;
           const stats = statsByEmail.get(client.email.toLowerCase());
           const exhausted =
-            stats != null && stats.total > 0 && stats.up + stats.down >= stats.total;
+            stats != null && stats.total > 0 && Math.max(stats.up, stats.down) >= stats.total;
           const expired = stats != null && stats.expiryTime > 0 && stats.expiryTime <= now;
           if (expired || exhausted) {
             depleted.push(client.email);
@@ -355,7 +355,7 @@ export function useInbounds() {
           if (stats) {
             const expiringSoon =
               (stats.expiryTime > 0 && stats.expiryTime - now < expireDiff) ||
-              (stats.total > 0 && stats.total - (stats.up + stats.down) < trafficDiff);
+              (stats.total > 0 && stats.total - Math.max(stats.up, stats.down) < trafficDiff);
             if (expiringSoon) expiring.push(client.email);
           }
         }

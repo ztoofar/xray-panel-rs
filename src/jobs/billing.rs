@@ -243,7 +243,7 @@ pub(super) async fn apply_billing(
             moved.insert(client.email.clone());
         }
 
-        let used = client.up + delta_up + client.down + delta_down;
+        let used = (client.up + delta_up).max(client.down + delta_down);
         let over_quota = client.total > 0 && used >= client.total;
         let expired = expired_at(client.expiry_time, now);
         let over_ip_limit = client.limit_ip > 0

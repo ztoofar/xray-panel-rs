@@ -228,7 +228,7 @@ export default function InboundInfoModal({
               <td>{t('usage')}</td>
               <td>
                 <Tag color="green">
-                  {SizeFormatter.sizeFormat(clientStats.up + clientStats.down)}
+                  {SizeFormatter.sizeFormat(Math.max(clientStats.up, clientStats.down))}
                 </Tag>
                 <Tag>
                   ↑ {SizeFormatter.sizeFormat(clientStats.up)} /{' '}

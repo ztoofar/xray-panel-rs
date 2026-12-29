@@ -272,8 +272,9 @@ pub async fn delete_by_inbound(db: &SqlitePool, inbound_id: i64) -> Result<u64, 
 }
 
 pub async fn delete_depleted(db: &SqlitePool) -> Result<u64, sqlx::Error> {
-    let res = sqlx::query("DELETE FROM clients WHERE total > 0 AND up + down >= total")
-        .execute(db)
-        .await?;
+    let res =
+        sqlx::query("DELETE FROM clients WHERE total > 0 AND (up >= total OR down >= total)")
+            .execute(db)
+            .await?;
     Ok(res.rows_affected())
 }
