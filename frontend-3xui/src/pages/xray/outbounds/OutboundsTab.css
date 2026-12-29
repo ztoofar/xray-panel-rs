@@ -82,7 +82,7 @@
 }
 
 .egress-ip {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
 }
 
@@ -321,7 +321,7 @@
 }
 
 .outbound-test-popover .endpoint-row .ep-addr {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 1;
@@ -355,7 +355,7 @@
 }
 
 .outbound-test-popover .breakdown-row .bd-value {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   opacity: 0.75;
 }
 

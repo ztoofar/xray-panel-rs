@@ -61,13 +61,25 @@ jobs:
           file "$bin"
           cat dist/xray-panel-rs-linux-amd64-lumen/SHA256SUMS
 
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          notes="$(awk -v tag="## [${ver}]" '
+            index($0, tag) == 1 { found=1; next }
+            found && /^## \[/ { exit }
+            found { print }
+          ' CHANGELOG.md)"
+          if [ -n "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
+            printf '%s\n' "$notes" > release_notes.md
+          else
+            printf '## 更新内容\n\n- Release %s\n' "${GITHUB_REF_NAME}" > release_notes.md
+          fi
+          cat release_notes.md
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/xray-panel-rs-linux-amd64-lumen.tar.gz
-          body: |
-            ## 更新内容
-
-            - 全面规范面板字体与排版体系（统一标准系统字体栈、修复 zh-CN 渲染、规范 12px/13px/14px/15px/16px 字号阶梯与标准字重）
+          body_path: release_notes.md
 

@@ -229,9 +229,22 @@
 .sider-nav .ant-menu-item-selected,
 .sider-utility .ant-menu-item-selected,
 .drawer-menu .ant-menu-item-selected {
+  position: relative;
   background-color: var(--ui-accent-soft) !important;
   color: var(--ant-color-primary) !important;
   font-weight: 600;
+}
+
+.sider-nav .ant-menu-item-selected::before,
+.drawer-menu .ant-menu-item-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--ant-color-primary);
 }
 
 .sider-nav .ant-menu-item:not(.ant-menu-item-selected):not(.ant-menu-item-disabled):hover,

@@ -74,7 +74,7 @@ interface AppSidebarProps {
 }
 
 export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { themeMode, isDark, cycleThemeMode } = useTheme();
   const navigate = useNavigate();
   const { pathname, hash } = useLocation();
@@ -110,14 +110,23 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
       <MoonFilled aria-hidden />
     );
 
+  const isZh = (i18n.resolvedLanguage || i18n.language || '').toLowerCase().startsWith('zh');
   const themeModeLabel =
     themeMode === 'system'
-      ? 'Auto'
+      ? isZh
+        ? '自动'
+        : 'Auto'
       : themeMode === 'light'
-        ? 'Light'
+        ? isZh
+          ? '浅色'
+          : 'Light'
         : themeMode === 'dark'
-          ? 'Dark'
-          : 'OLED';
+          ? isZh
+            ? '深色'
+            : 'Dark'
+          : isZh
+            ? '极黑'
+            : 'OLED';
 
   const tabs = useMemo<{ key: string; icon: ComponentType; title: string }[]>(
     () => [

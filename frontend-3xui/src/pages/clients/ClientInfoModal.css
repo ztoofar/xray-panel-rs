@@ -128,7 +128,7 @@
 }
 
 .link-panel-text {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   word-break: break-all;
   white-space: pre-wrap;
@@ -139,7 +139,7 @@
 }
 
 .link-panel-anchor {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 11px;
   word-break: break-all;
   padding: 6px 8px;

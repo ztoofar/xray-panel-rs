@@ -18,12 +18,7 @@
 .inbounds-page,
 .xray-page,
 .settings-page,
-.audit-page,
-.nodes-page,
-.groups-page,
-.api-docs-page,
-.sponsors-page,
-.hosts-page {
+.audit-page {
   min-height: 100vh;
   background: transparent;
 }
@@ -39,15 +34,7 @@
 .settings-page .ant-layout,
 .settings-page .ant-layout-content,
 .audit-page .ant-layout,
-.audit-page .ant-layout-content,
-.nodes-page .ant-layout,
-.nodes-page .ant-layout-content,
-.groups-page .ant-layout,
-.groups-page .ant-layout-content,
-.api-docs-page .ant-layout,
-.api-docs-page .ant-layout-content,
-.hosts-page .ant-layout,
-.hosts-page .ant-layout-content {
+.audit-page .ant-layout-content {
   background: transparent;
 }
 
@@ -56,11 +43,7 @@
 .inbounds-page .content-shell,
 .xray-page .content-shell,
 .settings-page .content-shell,
-.audit-page .content-shell,
-.nodes-page .content-shell,
-.groups-page .content-shell,
-.api-docs-page .content-shell,
-.hosts-page .content-shell {
+.audit-page .content-shell {
   background: transparent;
   min-width: 0;
 }
@@ -70,12 +53,14 @@
 .inbounds-page .content-area,
 .xray-page .content-area,
 .settings-page .content-area,
-.audit-page .content-area,
-.nodes-page .content-area,
-.groups-page .content-area,
-.hosts-page .content-area {
+.audit-page .content-area {
   width: 100%;
   padding: 18px 24px 24px;
+}
+
+/* 设置页单列表单区域限制最大阅读宽度，超宽屏下保持舒适视线 */
+.settings-page .ant-form {
+  max-width: 960px;
 }
 
 @media (max-width: 1024px) {
@@ -84,10 +69,7 @@
   .inbounds-page .content-area,
   .xray-page .content-area,
   .settings-page .content-area,
-  .audit-page .content-area,
-  .nodes-page .content-area,
-  .groups-page .content-area,
-  .hosts-page .content-area {
+  .audit-page .content-area {
     padding: 20px;
   }
 }
@@ -98,10 +80,7 @@
   .inbounds-page .content-area,
   .xray-page .content-area,
   .settings-page .content-area,
-  .audit-page .content-area,
-  .nodes-page .content-area,
-  .groups-page .content-area,
-  .hosts-page .content-area {
+  .audit-page .content-area {
     padding: 68px 14px 20px;
   }
 }
@@ -207,20 +186,14 @@
 
 .clients-page .summary-card,
 .inbounds-page .summary-card,
-.audit-page .summary-card,
-.nodes-page .summary-card,
-.groups-page .summary-card,
-.hosts-page .summary-card {
+.audit-page .summary-card {
   padding: 18px 20px;
 }
 
 @media (max-width: 768px) {
   .clients-page .summary-card,
   .inbounds-page .summary-card,
-  .audit-page .summary-card,
-  .nodes-page .summary-card,
-  .groups-page .summary-card,
-  .hosts-page .summary-card {
+  .audit-page .summary-card {
     padding: 14px;
   }
 }

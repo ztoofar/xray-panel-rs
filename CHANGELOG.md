@@ -2,6 +2,13 @@
 
 本项目采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 格式，版本号遵循语义化版本规范。
 
+## [0.2.77] - 2026-12-29
+
+### Changed
+- **UI 与视觉统一**：为左侧菜单选中项新增 `3px` 高亮指示条；侧边栏主题切换胶囊支持中文化显示（`自动 / 浅色 / 深色 / 极黑`）；深色模式同步极淡青色微网格与顶部微光晕（OLED 保持纯黑）；设置页单列表单限制 `960px` 舒适阅读宽度。
+- **前端细节与残留清理**：补全 `index.html` 与 `login.html` 页面标题；清理 `page-shell.css` / `page-cards.css` 中已删除页面的历史选择器；统一各子组件 CSS 等宽字体为 `var(--font-mono)`。
+- **自动化发布**：Release 工作流改为从 `CHANGELOG.md` 自动提取对应版本发布说明。
+
 ## [0.2.76] - 2026-12-29
 
 ### Changed

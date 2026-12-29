@@ -7,11 +7,7 @@
 .inbounds-page .ant-card,
 .xray-page .ant-card,
 .settings-page .ant-card,
-.audit-page .ant-card,
-.nodes-page .ant-card,
-.groups-page .ant-card,
-.api-docs-page .ant-card,
-.hosts-page .ant-card {
+.audit-page .ant-card {
   border-radius: var(--radius-lg, 12px);
   border-color: var(--ui-border);
   box-shadow: var(--ui-shadow-xs);
@@ -25,11 +21,7 @@
 .inbounds-page .ant-card.ant-card-hoverable:hover,
 .xray-page .ant-card.ant-card-hoverable:hover,
 .settings-page .ant-card.ant-card-hoverable:hover,
-.audit-page .ant-card.ant-card-hoverable:hover,
-.nodes-page .ant-card.ant-card-hoverable:hover,
-.groups-page .ant-card.ant-card-hoverable:hover,
-.api-docs-page .ant-card.ant-card-hoverable:hover,
-.hosts-page .ant-card.ant-card-hoverable:hover {
+.audit-page .ant-card.ant-card-hoverable:hover {
   cursor: default;
   border-color: var(--ui-border-strong);
   box-shadow: var(--ui-shadow-sm);
@@ -40,11 +32,7 @@
 .inbounds-page .ant-card .ant-card-actions,
 .xray-page .ant-card .ant-card-actions,
 .settings-page .ant-card .ant-card-actions,
-.audit-page .ant-card .ant-card-actions,
-.nodes-page .ant-card .ant-card-actions,
-.groups-page .ant-card .ant-card-actions,
-.api-docs-page .ant-card .ant-card-actions,
-.hosts-page .ant-card .ant-card-actions {
+.audit-page .ant-card .ant-card-actions {
   background: transparent;
   border-top-color: var(--ui-border-subtle);
 }
