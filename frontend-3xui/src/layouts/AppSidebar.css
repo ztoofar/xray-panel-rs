@@ -86,18 +86,6 @@
   line-height: 1.2;
 }
 
-.brand-version {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ui-text-muted);
-  background: var(--ui-surface-subtle);
-  border: 1px solid var(--ui-border);
-  padding: 1px 6px;
-  border-radius: var(--radius-pill, 9999px);
-  line-height: 1.4;
-}
-
 .sider-expand-row {
   display: flex;
   justify-content: center;

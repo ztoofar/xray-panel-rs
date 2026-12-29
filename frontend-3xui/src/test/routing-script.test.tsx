@@ -45,8 +45,6 @@ describe('routing script', () => {
         <BasicsTab
           templateSettings={templateSettings}
           setTemplateSettings={updateTemplate}
-          outboundTestUrl=""
-          onChangeOutboundTestUrl={vi.fn()}
           onResetDefault={vi.fn()}
         />
       );

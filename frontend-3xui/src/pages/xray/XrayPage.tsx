@@ -59,8 +59,6 @@ export default function XrayPage() {
     setXraySetting,
     templateSettings,
     setTemplateSettings,
-    outboundTestUrl,
-    setOutboundTestUrl,
     inboundTags,
     clientReverseTags,
     subscriptionOutbounds,
@@ -264,8 +262,6 @@ export default function XrayPage() {
           <BasicsTab
             templateSettings={templateSettings}
             setTemplateSettings={setTemplateSettings}
-            outboundTestUrl={outboundTestUrl}
-            onChangeOutboundTestUrl={setOutboundTestUrl}
             onResetDefault={resetToDefault}
           />
         );

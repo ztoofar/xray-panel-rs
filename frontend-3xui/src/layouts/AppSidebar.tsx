@@ -97,7 +97,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
   }, []);
 
   const currentTheme: 'light' | 'dark' = isDark ? 'dark' : 'light';
-  const panelVersion = window.X_UI_CUR_VER ? `v${window.X_UI_CUR_VER.replace(/^v/i, '')}` : '';
 
   const themeIcon =
     themeMode === 'system' ? (
@@ -273,7 +272,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
             {!collapsed && (
               <span className="brand-meta">
                 <span className="brand-text">Lumen</span>
-                {panelVersion && <span className="brand-version">{panelVersion}</span>}
               </span>
             )}
           </button>
@@ -428,7 +426,6 @@ export default function AppSidebar({ onOpenCommandPalette }: AppSidebarProps) {
             <BrandLogo />
             <span className="brand-meta">
               <span className="drawer-brand">Lumen</span>
-              {panelVersion && <span className="brand-version">{panelVersion}</span>}
             </span>
           </div>
           <div className="drawer-header-actions">
