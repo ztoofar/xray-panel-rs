@@ -3197,7 +3197,7 @@ dependencies = [
 
 [[package]]
 name = "xray-panel-rs"
-version = "0.2.74"
+version = "0.2.75"
 dependencies = [
  "anyhow",
  "argon2",
