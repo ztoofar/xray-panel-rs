@@ -1,8 +1,12 @@
 name: release
 
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (optional, defaults to v<version> from Cargo.toml)"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -36,13 +40,19 @@ jobs:
       - name: Install cargo-zigbuild
         run: cargo install cargo-zigbuild --version 0.24.0 --locked
 
-      - name: Verify tag matches Cargo.toml
+      - name: Resolve and verify release tag
+        id: meta
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
-          test "v${version}" = "${GITHUB_REF_NAME}" || {
-            echo "tag ${GITHUB_REF_NAME} does not match Cargo.toml v${version}"
+          tag="${{ inputs.tag }}"
+          if [ -z "$tag" ]; then
+            tag="v${version}"
+          fi
+          test "v${version}" = "${tag}" || {
+            echo "tag ${tag} does not match Cargo.toml v${version}"
             exit 1
           }
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
 
       - name: Build release binary
         run: cargo zigbuild --release --locked --target x86_64-unknown-linux-musl
@@ -63,7 +73,8 @@ jobs:
 
       - name: Extract release notes from CHANGELOG.md
         run: |
-          ver="${GITHUB_REF_NAME#v}"
+          ver="${{ steps.meta.outputs.tag }}"
+          ver="${ver#v}"
           notes="$(awk -v tag="## [${ver}]" '
             index($0, tag) == 1 { found=1; next }
             found && /^## \[/ { exit }
@@ -72,13 +83,14 @@ jobs:
           if [ -n "$(printf '%s' "$notes" | tr -d '[:space:]')" ]; then
             printf '%s\n' "$notes" > release_notes.md
           else
-            printf '## 更新内容\n\n- Release %s\n' "${GITHUB_REF_NAME}" > release_notes.md
+            printf '## 更新内容\n\n- Release %s\n' "${{ steps.meta.outputs.tag }}" > release_notes.md
           fi
           cat release_notes.md
 
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.meta.outputs.tag }}
           files: |
             dist/xray-panel-rs-linux-amd64-lumen.tar.gz
           body_path: release_notes.md
