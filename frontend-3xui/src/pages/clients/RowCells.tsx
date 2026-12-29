@@ -1,11 +1,13 @@
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Popover, Space, Tag, Tooltip } from 'antd';
+import { Button, Dropdown, Popover, Space, Tag, Tooltip } from 'antd';
+import type { MenuProps } from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
   GlobalOutlined,
   InfoCircleOutlined,
+  MoreOutlined,
   QrcodeOutlined,
   RetweetOutlined,
 } from '@ant-design/icons';
@@ -25,11 +27,8 @@ interface ClientRowActionsProps {
   onDelete: (email: string) => void;
 }
 
-// Five Tooltip-wrapped buttons per row, none of which depend on traffic. Left
-// inline they re-ran rc-tooltip's alignment machinery for every visible row on
-// every traffic push — 125 Tooltips on a 25-row page, five seconds apart.
-// Keyed on the email rather than the row object, because a push replaces the row
-// object of every client whose counters moved; the page resolves the live row.
+// Keyed on email rather than the row object so traffic pushes don't re-run
+// Tooltip/Dropdown alignment across every visible row every five seconds.
 export const ClientRowActions = memo(function ClientRowActions({
   email,
   onShowQr,
@@ -40,6 +39,36 @@ export const ClientRowActions = memo(function ClientRowActions({
   onDelete,
 }: ClientRowActionsProps) {
   const { t } = useTranslation();
+  const moreMenu = useMemo<MenuProps>(
+    () => ({
+      items: [
+        {
+          key: 'audit',
+          icon: <GlobalOutlined aria-hidden />,
+          label: t('menu.audit'),
+        },
+        {
+          key: 'reset',
+          icon: <RetweetOutlined aria-hidden />,
+          label: t('pages.inbounds.resetTraffic'),
+        },
+        { type: 'divider' },
+        {
+          key: 'delete',
+          icon: <DeleteOutlined aria-hidden />,
+          danger: true,
+          label: t('delete'),
+        },
+      ],
+      onClick: ({ key }) => {
+        if (key === 'audit') onShowAudit(email);
+        else if (key === 'reset') onResetTraffic(email);
+        else if (key === 'delete') onDelete(email);
+      },
+    }),
+    [email, onDelete, onResetTraffic, onShowAudit, t],
+  );
+
   return (
     <Space size={4}>
       <Tooltip title={t('pages.clients.qrCode')}>
@@ -62,26 +91,6 @@ export const ClientRowActions = memo(function ClientRowActions({
           onClick={() => onShowInfo(email)}
         />
       </Tooltip>
-      <Tooltip title={t('menu.audit')}>
-        <Button
-          size="small"
-          type="text"
-          style={ICON_BUTTON_STYLE}
-          icon={<GlobalOutlined aria-hidden />}
-          aria-label={t('menu.audit')}
-          onClick={() => onShowAudit(email)}
-        />
-      </Tooltip>
-      <Tooltip title={t('pages.inbounds.resetTraffic')}>
-        <Button
-          size="small"
-          type="text"
-          style={ICON_BUTTON_STYLE}
-          icon={<RetweetOutlined aria-hidden />}
-          aria-label={t('pages.inbounds.resetTraffic')}
-          onClick={() => onResetTraffic(email)}
-        />
-      </Tooltip>
       <Tooltip title={t('edit')}>
         <Button
           size="small"
@@ -92,17 +101,15 @@ export const ClientRowActions = memo(function ClientRowActions({
           onClick={() => onEdit(email)}
         />
       </Tooltip>
-      <Tooltip title={t('delete')}>
+      <Dropdown trigger={['click']} placement="bottomRight" menu={moreMenu}>
         <Button
           size="small"
           type="text"
-          danger
           style={ICON_BUTTON_STYLE}
-          icon={<DeleteOutlined aria-hidden />}
-          aria-label={t('delete')}
-          onClick={() => onDelete(email)}
+          icon={<MoreOutlined aria-hidden />}
+          aria-label={t('more')}
         />
-      </Tooltip>
+      </Dropdown>
     </Space>
   );
 });
