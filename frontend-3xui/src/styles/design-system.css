@@ -6,10 +6,11 @@
 
 :root {
   --font-sans:
-    Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC',
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC',
     'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --font-mono:
-    'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    ui-monospace, SFMono-Regular, 'Cascadia Mono', 'JetBrains Mono', Menlo, Monaco, Consolas,
+    monospace;
 
   --radius-xs: 4px;
   --radius-sm: 6px;
@@ -31,7 +32,8 @@ html {
 
 body {
   font-family: var(--font-sans);
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  font-size: 14px;
+  line-height: 1.5715;
   margin: 0;
 }
 
@@ -148,8 +150,7 @@ a:focus:not(:focus-visible) {
 .ant-card-head-title {
   color: var(--ui-text);
   font-weight: 600;
-  font-size: 14.5px;
-  letter-spacing: -0.01em;
+  font-size: 15px;
 }
 
 .ant-card.ant-card-hoverable:hover {
@@ -169,8 +170,7 @@ a:focus:not(:focus-visible) {
   background: var(--ui-surface-subtle) !important;
   color: var(--ui-text-secondary) !important;
   font-weight: 600;
-  font-size: 12px !important;
-  letter-spacing: 0.02em;
+  font-size: 13px !important;
   border-bottom: 1px solid var(--ui-border) !important;
   white-space: nowrap;
 }
@@ -271,7 +271,7 @@ body.dark .ant-input-number:hover {
 
 .ant-form-item-label > label {
   font-weight: 500;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--ui-text-secondary);
 }
 
@@ -309,7 +309,7 @@ body.dark .ant-input-number:hover {
   padding: 10px 16px;
   border-radius: var(--radius-md);
   font-weight: 500;
-  font-size: 13.5px;
+  font-size: 14px;
   background: var(--ui-surface-elevated);
   color: var(--ui-text);
   border: 1px solid var(--ui-border);
@@ -368,7 +368,7 @@ body.light .ant-segmented-item-selected {
 }
 
 .ant-statistic-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--ui-text-secondary);
 }

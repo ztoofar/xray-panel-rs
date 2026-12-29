@@ -72,9 +72,9 @@ const initialEffective = resolveEffective(initialMode, initialSystemDark);
 applyDom(initialEffective.isDark, initialEffective.isUltra);
 
 const FONT_FAMILY =
-  'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
+  '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 const FONT_FAMILY_CODE =
-  '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  'ui-monospace, SFMono-Regular, "Cascadia Mono", "JetBrains Mono", Menlo, Monaco, Consolas, monospace';
 
 const SHARED_GEOMETRY_TOKENS = {
   fontFamily: FONT_FAMILY,
